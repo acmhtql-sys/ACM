@@ -181,7 +181,7 @@ export const AuditLogsPage: React.FC = () => {
             Giới hạn Quyền Truy Cập (Access Denied)
           </h2>
           <p className="mt-1 text-xs text-rose-700 max-w-md mx-auto leading-relaxed">
-            Phân hệ Nhật ký Kiểm toán chỉ dành riêng cho Quản trị viên (ADMIN) để đảm bảo tuân thủ tiêu chuẩn an ninh và quyền riêng tư theo mô hình RBAC của hệ thống ACM.
+            Phân hệ Nhật ký Kiểm toán chỉ dành riêng cho Quản trị viên (ADMIN) để đảm bảo tuân thủ tiêu chuẩn an ninh và quyền riêng tư theo mô hình RBAC của hệ thống AIR Components Manager.
           </p>
         </div>
       </div>

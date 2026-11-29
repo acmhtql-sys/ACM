@@ -106,18 +106,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Brand Header */}
         <div className="flex h-16 items-center justify-between border-b border-slate-800/80 px-4 bg-[#080e1f]">
           <div className="flex items-center space-x-3 overflow-hidden">
-            <div className="flex h-9 w-9 min-w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 text-white font-extrabold shadow-md shadow-blue-500/25 ring-1 ring-white/20">
-              ACM
+            <div className="flex h-9 w-9 min-w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 text-white font-extrabold shadow-md shadow-blue-500/25 ring-1 ring-white/20 text-xs">
+              AIR
             </div>
             {!isCollapsed && (
               <div className="truncate">
                 <div className="flex items-center space-x-1.5">
-                  <span className="text-sm font-bold tracking-tight text-white truncate">ACM SYSTEM</span>
+                  <span className="text-sm font-bold tracking-tight text-white truncate">AIR Components</span>
                   <span className="text-[9px] font-semibold bg-blue-500/20 text-blue-300 px-1.5 py-0.2 rounded border border-blue-400/30">
                     PROD
                   </span>
                 </div>
-                <div className="text-[10px] tracking-wider text-slate-400 truncate">Lab & AI Robotic</div>
+                <div className="text-[10px] tracking-wider text-slate-400 truncate">Quản lý & kiểm kê linh kiện</div>
               </div>
             )}
           </div>

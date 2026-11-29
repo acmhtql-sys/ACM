@@ -49,11 +49,11 @@ export const LoginPage: React.FC = () => {
 
         <div className="flex items-center space-x-3 relative z-10">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-600 font-extrabold text-white shadow-soft text-sm">
-            ACM
+            AIR
           </div>
           <div>
-            <div className="text-base font-bold tracking-tight">ACM SYSTEM</div>
-            <div className="text-xs text-slate-400 font-medium">Components & Equipment Management System</div>
+            <div className="text-base font-bold tracking-tight">AIR Components Manager</div>
+            <div className="text-xs text-slate-400 font-medium">Hệ thống quản lý và kiểm kê linh kiện</div>
           </div>
         </div>
 
@@ -92,7 +92,7 @@ export const LoginPage: React.FC = () => {
 
         <div className="text-[11px] text-slate-400/90 leading-relaxed relative z-10 space-y-0.5 border-t border-slate-800/60 pt-4">
           <div className="font-medium text-slate-300">
-            © 2026 ACM – Components & Equipment Management System.
+            © 2026 AIR Components Manager - Hệ thống quản lý và kiểm kê linh kiện.
           </div>
           <div className="text-slate-400">
             Bản quyền thuộc về <span className="text-slate-200 font-medium">acmhtql-sys</span>,{' '}
@@ -108,16 +108,16 @@ export const LoginPage: React.FC = () => {
           <div>
             <div className="lg:hidden flex items-center space-x-2.5 mb-5">
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 font-extrabold text-white text-xs">
-                ACM
+                AIR
               </div>
               <div>
-                <span className="text-sm font-bold text-slate-900 block leading-tight">ACM SYSTEM</span>
-                <span className="text-[10px] text-slate-500">Components & Equipment Management System</span>
+                <span className="text-sm font-bold text-slate-900 block leading-tight">AIR Components Manager</span>
+                <span className="text-[10px] text-slate-500">Hệ thống quản lý và kiểm kê linh kiện</span>
               </div>
             </div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Đăng nhập ACM</h2>
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Đăng nhập hệ thống</h2>
             <p className="mt-1 text-xs text-slate-500">
-              Nhập tài khoản để truy cập hệ thống quản lý phòng Lab
+              Nhập tài khoản để truy cập hệ thống quản lý và kiểm kê linh kiện
             </p>
           </div>
 
@@ -174,7 +174,7 @@ export const LoginPage: React.FC = () => {
           </div>
 
           <div className="lg:hidden text-center text-[10.5px] text-slate-400 pt-1 space-y-0.5 border-t border-slate-100/80">
-            <div className="font-medium text-slate-600">© 2026 ACM – Components & Equipment Management System</div>
+            <div className="font-medium text-slate-600">© 2026 AIR Components Manager - Hệ thống quản lý và kiểm kê linh kiện</div>
             <div>Bản quyền: acmhtql-sys, Phuong05122005 và minhanhhhhhhh</div>
           </div>
         </div>

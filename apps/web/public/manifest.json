@@ -1,7 +1,7 @@
 {
-  "name": "ACM Lab & Robotics - Quản lý Linh kiện",
-  "short_name": "ACM Lab",
-  "description": "Hệ thống Quản lý Linh kiện, Thiết bị & Hộp Kit Thực hành Phòng Lab AI & Robotics",
+  "name": "AIR Components Manager - Hệ thống quản lý và kiểm kê linh kiện",
+  "short_name": "AIR Components",
+  "description": "AIR Components Manager - Hệ thống quản lý và kiểm kê linh kiện, thiết bị phòng Lab",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0B1329",

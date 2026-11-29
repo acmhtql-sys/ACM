@@ -34,6 +34,6 @@
   <!-- Central Chip Box -->
   <rect x="176" y="176" width="160" height="160" rx="32" fill="#0B1329" stroke="url(#glow)" stroke-width="8"/>
   
-  <!-- ACM Text inside Chip -->
-  <text x="256" y="278" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="64" fill="#FFFFFF" text-anchor="middle" letter-spacing="2">ACM</text>
+  <!-- AIR Text inside Chip -->
+  <text x="256" y="278" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="58" fill="#FFFFFF" text-anchor="middle" letter-spacing="1">AIR</text>
 </svg>

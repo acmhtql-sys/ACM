@@ -247,8 +247,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSidebar, isSidebarOpen }) 
   };
 
   const currentRoute = routeMap[location.pathname] || {
-    parent: 'ACM System',
-    title: 'Hệ thống quản lý',
+    parent: 'AIR Components Manager',
+    title: 'Hệ thống quản lý và kiểm kê linh kiện',
   };
 
   return (

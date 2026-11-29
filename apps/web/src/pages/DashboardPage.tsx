@@ -126,7 +126,7 @@ export const DashboardPage: React.FC = () => {
                 Bảng điều khiển Báo cáo & Thống kê Chuyên sâu (ADMIN Only)
               </h2>
               <p className="mt-1 text-xs text-amber-800/90 leading-relaxed max-w-2xl">
-                Theo chính sách phân quyền RBAC của hệ thống ACM, tính năng tổng hợp KPI thời gian thực,
+                Theo chính sách phân quyền RBAC của hệ thống AIR Components Manager, tính năng tổng hợp KPI thời gian thực,
                 phân bố tồn kho và xu hướng lưu chuyển kho chỉ dành riêng cho tài khoản Quản trị viên (ADMIN).
                 Bạn hiện đang đăng nhập với vai trò{' '}
                 <span className="font-bold text-amber-950 underline px-1 py-0.5 rounded bg-amber-200/50">{user?.role || 'Khách'}</span>.

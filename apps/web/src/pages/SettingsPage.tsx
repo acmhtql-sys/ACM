@@ -316,8 +316,8 @@ export const SettingsPage: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-slate-600">
           <div>
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Nền tảng</span>
-            <span className="font-semibold text-slate-800 block mt-0.5">ACM – Components & Equipment Management System</span>
-            <span className="text-[11px] text-slate-500 block">Air Components Manager (Phòng Lab & AI Robotic)</span>
+            <span className="font-semibold text-slate-800 block mt-0.5">AIR Components Manager - Hệ thống quản lý và kiểm kê linh kiện</span>
+            <span className="text-[11px] text-slate-500 block">Quản lý, cấp phát, mượn trả & kiểm kê linh kiện phòng Lab</span>
           </div>
           <div>
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Công nghệ</span>
