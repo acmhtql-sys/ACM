@@ -130,6 +130,7 @@ export const CameraBorrowModal: React.FC<CameraBorrowModalProps> = ({
     type: 'info' | 'success' | 'warning' | 'error';
     text: string;
   } | null>(null);
+  const [mobileTab, setMobileTab] = useState<'camera' | 'list'>('camera');
 
   // Helper to normalize strings for robust fuzzy matching
   const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -610,6 +611,7 @@ export const CameraBorrowModal: React.FC<CameraBorrowModalProps> = ({
             type: 'success',
             text: `✅ Chụp ảnh thành công lúc ${timeStr}! Phát hiện ${res.detections.length} linh kiện trong ảnh bàn giao.`,
           });
+          setMobileTab('list');
         }
       })
       .catch((err) => {
@@ -797,10 +799,47 @@ export const CameraBorrowModal: React.FC<CameraBorrowModalProps> = ({
           </div>
         )}
 
-        {/* Main Body: Grid 2 Columns */}
-        <div className="flex-1 grid grid-cols-1 md:grid-cols-12 overflow-y-auto md:overflow-hidden min-h-0">
+        {/* Mobile Tab Navigation Bar (< md) */}
+        <div className="md:hidden flex items-center bg-slate-100 p-1.5 border-b border-slate-200 shrink-0">
+          <button
+            type="button"
+            onClick={() => setMobileTab('camera')}
+            className={`flex-1 py-2 text-xs font-bold rounded-lg transition flex items-center justify-center space-x-1.5 ${
+              mobileTab === 'camera'
+                ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Camera className="h-3.5 w-3.5" />
+            <span>{liveCapturedPhoto ? 'Ảnh đã chụp (Live)' : 'Camera Quét'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('list')}
+            className={`flex-1 py-2 text-xs font-bold rounded-lg transition flex items-center justify-center space-x-1.5 ${
+              mobileTab === 'list'
+                ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            <span>Linh kiện đã chọn ({Object.keys(stagedItems).length})</span>
+            {Object.keys(stagedItems).length > 0 && (
+              <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-blue-100 text-blue-800">
+                {Object.keys(stagedItems).length}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Main Body: Grid 2 Columns on desktop, Tab-switched on mobile */}
+        <div className="flex-1 grid grid-cols-1 md:grid-cols-12 min-h-0 overflow-hidden">
           {/* Left Column: Camera Feed & Controls (7 cols) */}
-          <div className="md:col-span-7 bg-slate-900 flex flex-col justify-start p-2.5 sm:p-3 relative overflow-visible md:overflow-hidden shrink-0 md:shrink space-y-2.5">
+          <div
+            className={`md:col-span-7 bg-slate-900 flex flex-col justify-start p-2.5 sm:p-3 relative overflow-y-auto shrink-0 md:shrink space-y-2.5 ${
+              mobileTab === 'camera' ? 'flex flex-1' : 'hidden md:flex'
+            }`}
+          >
             <div className="relative w-full aspect-[4/3] sm:aspect-video md:aspect-auto md:flex-1 md:min-h-[280px] bg-black rounded-xl overflow-hidden flex items-center justify-center border border-slate-700 shadow-inner">
               {liveCapturedPhoto ? (
                 <div className="relative w-full h-full flex items-center justify-center bg-black">
@@ -913,6 +952,7 @@ export const CameraBorrowModal: React.FC<CameraBorrowModalProps> = ({
                       type="button"
                       onClick={() => {
                         setLiveCapturedPhoto(null);
+                        setMobileTab('camera');
                         startCameraStream();
                       }}
                       className="flex-1 sm:flex-initial inline-flex items-center justify-center space-x-1.5 rounded-xl bg-amber-600 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-md hover:bg-amber-500 active:scale-95 transition"
@@ -953,23 +993,56 @@ export const CameraBorrowModal: React.FC<CameraBorrowModalProps> = ({
                 <span>Chỉ chấp nhận ảnh chụp thời gian thực tại chỗ. Ảnh cũ từ ngày hôm qua sẽ bị từ chối tự động.</span>
               </div>
             </div>
+
+            {/* Quick jump to list on mobile */}
+            {Object.keys(stagedItems).length > 0 && (
+              <button
+                type="button"
+                onClick={() => setMobileTab('list')}
+                className="md:hidden w-full flex items-center justify-between px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-lg shadow-blue-900/50 active:scale-95 transition"
+              >
+                <span className="flex items-center space-x-2">
+                  <Check className="h-4 w-4 text-emerald-300 stroke-[3]" />
+                  <span>Đã phát hiện {Object.keys(stagedItems).length} loại linh kiện</span>
+                </span>
+                <span className="flex items-center space-x-1 text-blue-100 font-semibold">
+                  <span>Xem danh sách ({Object.keys(stagedItems).length})</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </span>
+              </button>
+            )}
           </div>
 
-          {/* Right Column: Detected & Staged Borrow Items (5 cols) */}
-          <div className="md:col-span-5 bg-white border-t md:border-t-0 md:border-l border-slate-200 p-3 sm:p-4 flex flex-col overflow-y-auto">
-            <div className="flex-1 space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                <div className="flex items-center space-x-2">
-                  <Layers className="h-4 w-4 text-blue-600" />
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                    Linh kiện nhận diện ({Object.keys(stagedItems).length})
-                  </h4>
-                </div>
+          {/* Right Column: Detected & Staged Borrow Items (5 cols on desktop, full height when mobileTab === 'list') */}
+          <div
+            className={`md:col-span-5 bg-white border-t md:border-t-0 md:border-l border-slate-200 p-3 sm:p-4 flex flex-col min-h-0 overflow-hidden ${
+              mobileTab === 'list' ? 'flex flex-1' : 'hidden md:flex'
+            }`}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2 shrink-0">
+              <div className="flex items-center space-x-2">
+                <Layers className="h-4 w-4 text-blue-600" />
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                  Linh kiện nhận diện ({Object.keys(stagedItems).length})
+                </h4>
+              </div>
+              <div className="flex items-center space-x-2">
                 <span className="text-[11px] text-slate-500 font-medium">
                   {rawDetections.length} đối tượng AI
                 </span>
+                <button
+                  type="button"
+                  onClick={() => setMobileTab('camera')}
+                  className="md:hidden inline-flex items-center space-x-1 text-[11px] font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-2 py-0.5 rounded border border-blue-200 transition"
+                >
+                  <Camera className="h-3 w-3" />
+                  <span>Xem ảnh quét</span>
+                </button>
               </div>
+            </div>
 
+            {/* Staged Items List - FULL HEIGHT SCROLL */}
+            <div className="flex-1 overflow-y-auto space-y-2.5 pt-2.5 pr-1 min-h-0">
               {Object.keys(stagedItems).length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-400 space-y-2">
                   <Sparkles className="h-8 w-8 text-slate-300 mx-auto" />

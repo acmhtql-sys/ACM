@@ -306,6 +306,7 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
     dataUrl: string;
     timestamp: string;
   } | null>(null);
+  const [mobileTab, setMobileTab] = useState<'camera' | 'list'>('camera');
   const [activeTab, setActiveTab] = useState<'staged' | 'detections'>('staged');
   const [detectionFilter, setDetectionFilter] = useState<'ALL' | DetectionMatchStatus>('ALL');
   const [selectedClassHighlight, setSelectedClassHighlight] = useState<string | null>(null);
@@ -1051,6 +1052,7 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
             type: 'success',
             text: `✅ Chụp ảnh thành công lúc ${timeStr}! Phát hiện ${res.detections.length} linh kiện trong ảnh.`,
           });
+          setMobileTab('list');
         }
       })
       .catch((err) => {
@@ -1398,10 +1400,47 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
           </div>
         )}
 
+        {/* Mobile Tab Switcher */}
+        <div className="md:hidden flex items-center bg-slate-100 p-1.5 border-b border-slate-200 shrink-0">
+          <button
+            type="button"
+            onClick={() => setMobileTab('camera')}
+            className={`flex-1 py-2 text-xs font-bold rounded-lg transition flex items-center justify-center space-x-1.5 ${
+              mobileTab === 'camera'
+                ? 'bg-white text-emerald-700 shadow-sm border border-slate-200'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Camera className="h-3.5 w-3.5" />
+            <span>{capturedLivePhoto || uploadedPreview ? 'Ảnh đã chụp / tải' : 'Camera Quét'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('list')}
+            className={`flex-1 py-2 text-xs font-bold rounded-lg transition flex items-center justify-center space-x-1.5 ${
+              mobileTab === 'list'
+                ? 'bg-white text-emerald-700 shadow-sm border border-slate-200'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            <span>Linh kiện hoàn trả ({Object.keys(stagedItems).length})</span>
+            {Object.keys(stagedItems).length > 0 && (
+              <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800">
+                {Object.keys(stagedItems).length}
+              </span>
+            )}
+          </button>
+        </div>
+
         {/* Main Content Layout: Left Camera / Right Staged & Detections Panels */}
-        <div className="flex-1 grid grid-cols-1 md:grid-cols-12 overflow-y-auto md:overflow-hidden min-h-0">
+        <div className="flex-1 grid grid-cols-1 md:grid-cols-12 min-h-0 overflow-hidden">
           {/* Left Column: Camera Viewport */}
-          <div className="relative flex flex-col items-stretch justify-start bg-slate-900 md:col-span-7 p-2.5 sm:p-3 overflow-visible md:overflow-hidden shrink-0 md:shrink">
+          <div
+            className={`relative flex flex-col items-stretch justify-start bg-slate-900 md:col-span-7 p-2.5 sm:p-3 overflow-y-auto shrink-0 md:shrink ${
+              mobileTab === 'camera' ? 'flex flex-1' : 'hidden md:flex'
+            }`}
+          >
             {/* Simple AI Recognition Summary Bar (Directly Above Camera Viewport) */}
             <div
               data-testid="ai-simple-recognition-bar"
@@ -1694,10 +1733,32 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
                 <span>Chỉ chấp nhận ảnh chụp thời gian thực tại chỗ. Ảnh cũ từ ngày hôm qua sẽ bị từ chối.</span>
               </div>
             </div>
+
+            {/* Quick jump to list on mobile */}
+            {Object.keys(stagedItems).length > 0 && (
+              <button
+                type="button"
+                onClick={() => setMobileTab('list')}
+                className="md:hidden mt-2.5 w-full flex items-center justify-between px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-lg shadow-emerald-950/50 active:scale-95 transition"
+              >
+                <span className="flex items-center space-x-2">
+                  <Check className="h-4 w-4 text-emerald-200 stroke-[3]" />
+                  <span>Đã phát hiện {Object.keys(stagedItems).length} linh kiện hoàn trả</span>
+                </span>
+                <span className="flex items-center space-x-1 text-emerald-100 font-semibold">
+                  <span>Xem danh sách</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </span>
+              </button>
+            )}
           </div>
 
           {/* Right Column: Tabbed Interface (Staged Return Items & AI Detections Breakdown) */}
-          <div className="flex flex-col md:col-span-5 bg-white border-t md:border-t-0 md:border-l border-slate-200 p-3 sm:p-4 overflow-visible md:overflow-y-auto">
+          <div
+            className={`flex flex-col md:col-span-5 bg-white border-t md:border-t-0 md:border-l border-slate-200 p-3 sm:p-4 min-h-0 overflow-hidden ${
+              mobileTab === 'list' ? 'flex flex-1' : 'hidden md:flex'
+            }`}
+          >
             {/* If there is an unresolved rejected return for this borrow */}
             {rejectedReturn && (
               <div className="mb-3 p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 space-y-2">
