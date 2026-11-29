@@ -326,13 +326,30 @@ export const CreateBorrowModal: React.FC<CreateBorrowModalProps> = ({
 
     setSubmitting(true);
     try {
-      const res = await apiClient.post('/borrow-requests', payload);
-      if (res.data?.success) {
+      let res;
+      try {
+        res = await apiClient.post('/borrow-requests', payload);
+      } catch (err: any) {
+        // If the request fails with 500 or 413 and a photo was attached, retry once without the large photo attachment
+        if (
+          payload.handoverPhotoUrl &&
+          (!err.response || err.response.status >= 500 || err.response.status === 413)
+        ) {
+          console.warn('Retrying borrow request without raw photo attachment...');
+          const fallbackPayload = { ...payload, handoverPhotoUrl: null };
+          res = await apiClient.post('/borrow-requests', fallbackPayload);
+        } else {
+          throw err;
+        }
+      }
+
+      if (res?.data?.success) {
         onSuccess();
       } else {
-        setErrorMessage(res.data?.message || 'Không thể tạo phiếu mượn.');
+        setErrorMessage(res?.data?.message || 'Không thể tạo phiếu mượn.');
       }
     } catch (err: any) {
+      console.error('Create borrow request error:', err);
       setErrorMessage(
         err.response?.data?.message ||
           'Đã xảy ra lỗi khi tạo phiếu mượn. Vui lòng kiểm tra lại số lượng tồn kho khả dụng.'

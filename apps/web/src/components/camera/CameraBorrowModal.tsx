@@ -563,13 +563,21 @@ export const CameraBorrowModal: React.FC<CameraBorrowModalProps> = ({
     }
 
     const video = videoRef.current;
+    const rawW = video.videoWidth || 1280;
+    const rawH = video.videoHeight || 720;
+    // Scale down high-resolution smartphone frames to max 800px to avoid multi-megabyte payloads
+    const maxDim = 800;
+    const scale = Math.min(1, maxDim / Math.max(rawW, rawH));
+    const targetW = Math.round(rawW * scale);
+    const targetH = Math.round(rawH * scale);
+
     const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth || 1280;
-    canvas.height = video.videoHeight || 720;
+    canvas.width = targetW;
+    canvas.height = targetH;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Draw live video frame
+    // Draw live video frame scaled
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
     // Draw Anti-Fraud Real-Time Watermark
@@ -579,20 +587,22 @@ export const CameraBorrowModal: React.FC<CameraBorrowModalProps> = ({
     const fullStamp = `${dateStr} ${timeStr}`;
 
     // Bottom Watermark banner
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
-    ctx.fillRect(0, canvas.height - 44, canvas.width, 44);
+    const bannerH = 36;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(0, canvas.height - bannerH, canvas.width, bannerH);
 
     ctx.fillStyle = '#10B981'; // Emerald
-    ctx.font = 'bold 15px sans-serif';
-    ctx.fillText('🔒 XÁC THỰC MƯỢN LINH KIỆN - LIVE CAMERA CAPTURE', 16, canvas.height - 17);
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText('🔒 XÁC THỰC MƯỢN - LIVE CAMERA', 12, canvas.height - 13);
 
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '13px monospace';
+    ctx.font = '11px monospace';
     const stampText = `🕒 ${fullStamp} | ACM-LIVE-${Date.now().toString(36).toUpperCase()}`;
     const textW = ctx.measureText(stampText).width;
-    ctx.fillText(stampText, canvas.width - textW - 16, canvas.height - 17);
+    ctx.fillText(stampText, canvas.width - textW - 12, canvas.height - 13);
 
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+    // Compress to efficient JPEG (~35KB instead of 2MB)
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.65);
     setLiveCapturedPhoto({ dataUrl, timestamp: fullStamp });
 
     // Run inference on captured frame

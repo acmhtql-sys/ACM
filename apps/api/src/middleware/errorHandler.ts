@@ -30,6 +30,14 @@ export function errorHandler(
     });
   }
 
+  // Request payload too large (e.g. photos exceeding body-parser limit)
+  if (err?.type === 'entity.too.large' || err?.status === 413) {
+    return res.status(413).json({
+      success: false,
+      message: 'Kích thước dữ liệu gửi lên vượt quá giới hạn máy chủ cho phép.',
+    });
+  }
+
   // Custom AppError
   if (err instanceof AppError) {
     return res.status(err.statusCode).json({

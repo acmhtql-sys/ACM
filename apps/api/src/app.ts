@@ -39,8 +39,9 @@ export function createApp(options?: { stagingReadOnly?: StagingReadOnlyOptions }
   // Reject compressed request bodies before body-parser decompresses them.
   // Mitigates GHSA-27r3-jxmh-p828 (body-parser 1.20.x) without upgrading
   // Express / parser major versions during the staging review window.
-  app.use(express.json({ inflate: false, limit: '100kb' }));
-  app.use(express.urlencoded({ extended: true, inflate: false, limit: '100kb' }));
+  // Allow JSON and URL-encoded payloads with evidence photos (up to 10MB)
+  app.use(express.json({ inflate: false, limit: '10mb' }));
+  app.use(express.urlencoded({ extended: true, inflate: false, limit: '10mb' }));
 
   if (env.NODE_ENV !== 'test') {
     app.use(morgan('dev'));

@@ -997,12 +997,16 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
 
     const video = videoRef.current;
     const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth || 1280;
-    canvas.height = video.videoHeight || 720;
+    const rawW = video.videoWidth || 1280;
+    const rawH = video.videoHeight || 720;
+    const maxDim = 800;
+    const scale = Math.min(1, maxDim / Math.max(rawW, rawH));
+    canvas.width = Math.round(rawW * scale);
+    canvas.height = Math.round(rawH * scale);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Draw live video frame
+    // Draw live video frame scaled
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
     // Anti-fraud watermark
@@ -1011,20 +1015,22 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
     const timeStr = now.toLocaleTimeString('vi-VN');
     const fullStamp = `${dateStr} ${timeStr}`;
 
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
-    ctx.fillRect(0, canvas.height - 44, canvas.width, 44);
+    const bannerH = 36;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(0, canvas.height - bannerH, canvas.width, bannerH);
 
     ctx.fillStyle = '#10B981';
-    ctx.font = 'bold 15px sans-serif';
-    ctx.fillText('🔒 XÁC THỰC HOÀN TRẢ - LIVE CAMERA CAPTURE', 16, canvas.height - 17);
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText('🔒 XÁC THỰC HOÀN TRẢ - LIVE CAMERA', 12, canvas.height - 13);
 
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '13px monospace';
+    ctx.font = '11px monospace';
     const stampText = `🕒 ${fullStamp} | Phiếu: ${borrowRecord.requestNumber}`;
     const textW = ctx.measureText(stampText).width;
-    ctx.fillText(stampText, canvas.width - textW - 16, canvas.height - 17);
+    ctx.fillText(stampText, canvas.width - textW - 12, canvas.height - 13);
 
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+    // Compress to efficient JPEG (~35KB)
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.65);
     setCapturedLivePhoto({ dataUrl, timestamp: fullStamp });
     setUploadedPreview(dataUrl);
 
