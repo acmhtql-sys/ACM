@@ -181,7 +181,16 @@ export const CreateBorrowModal: React.FC<CreateBorrowModalProps> = ({
       try {
         const itemRes = await apiClient.get('/items?limit=100&isActive=true');
         if (itemRes.data?.success && Array.isArray(itemRes.data.data)) {
-          setCatalogItems(itemRes.data.data);
+          const mapped: ItemOption[] = itemRes.data.data.map((it: any) => ({
+            id: it.id,
+            code: it.code,
+            name: it.name,
+            unit: it.unit,
+            totalAvailable: typeof it.available === 'number' ? it.available : (it.totalAvailable ?? 0),
+            category: it.category,
+            imageUrl: it.imageUrl,
+          }));
+          setCatalogItems(mapped);
         }
 
         if (isPrivileged) {
@@ -259,6 +268,12 @@ export const CreateBorrowModal: React.FC<CreateBorrowModalProps> = ({
     // Check availability limit
     for (const row of validItems) {
       const item = getItemById(row.itemId);
+      if (item && item.totalAvailable <= 0) {
+        setErrorMessage(
+          `Linh kiện "${item.name}" (${item.code}) hiện đã hết tồn kho khả dụng.`
+        );
+        return;
+      }
       if (item && row.quantity > item.totalAvailable) {
         setErrorMessage(
           `Linh kiện "${item.name}" chỉ còn khả dụng ${item.totalAvailable} ${item.unit}. Số lượng yêu cầu (${row.quantity}) vượt quá tồn kho.`
@@ -279,6 +294,7 @@ export const CreateBorrowModal: React.FC<CreateBorrowModalProps> = ({
       notes: notes.trim() || null,
       expectedBorrowDate,
       expectedReturnDate,
+      handoverPhotoUrl: liveProofPhoto?.dataUrl || null,
       items: Array.from(aggregated.entries()).map(([itemId, quantity]) => ({
         itemId,
         quantity,
@@ -689,6 +705,14 @@ export const CreateBorrowModal: React.FC<CreateBorrowModalProps> = ({
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                 <span>Đã xác thực ảnh chụp trực tiếp tại chỗ. Hệ thống lưu kèm dấu thời gian thực chống gian lận.</span>
               </p>
+            </div>
+          )}
+
+          {/* Footer error notice if scrolled down */}
+          {errorMessage && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm flex items-start space-x-2.5">
+              <AlertCircle className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
+              <div className="flex-1 font-medium">{errorMessage}</div>
             </div>
           )}
 

@@ -346,6 +346,7 @@ export class BorrowService {
           expectedBorrowDate: new Date(input.expectedBorrowDate),
           expectedReturnDate: new Date(input.expectedReturnDate),
           notes: input.notes,
+          handoverPhotoUrl: (input as any).handoverPhotoUrl || null,
           details: {
             create: Array.from(itemMap.entries()).map(([itemId, quantity]) => ({
               itemId,

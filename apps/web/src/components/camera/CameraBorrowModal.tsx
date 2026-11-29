@@ -33,6 +33,7 @@ export interface BorrowCatalogItem {
   name: string;
   unit: string;
   totalAvailable: number;
+  available?: number;
   category?: { name: string };
 }
 
@@ -105,6 +106,7 @@ export const CameraBorrowModal: React.FC<CameraBorrowModalProps> = ({
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const imageRef = useRef<HTMLImageElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const isInFlightRef = useRef<boolean>(false);
   const intervalRef = useRef<number | null>(null);
@@ -262,44 +264,52 @@ export const CameraBorrowModal: React.FC<CameraBorrowModalProps> = ({
   const drawOverlay = useCallback(
     (detections: VisionDetection[]) => {
       const canvas = canvasRef.current;
-      const video = videoRef.current;
-      if (!canvas || !video) return;
+      const targetEl = liveCapturedPhoto ? imageRef.current : videoRef.current;
+      if (!canvas || !targetEl) return;
 
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
       const canvasRect = canvas.getBoundingClientRect();
-      const videoRect = video.getBoundingClientRect();
+      const targetRect = targetEl.getBoundingClientRect();
 
-      if (canvasRect.width === 0 || canvasRect.height === 0 || videoRect.width === 0 || videoRect.height === 0) return;
+      if (canvasRect.width === 0 || canvasRect.height === 0 || targetRect.width === 0 || targetRect.height === 0) return;
 
       canvas.width = Math.round(canvasRect.width);
       canvas.height = Math.round(canvasRect.height);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      const naturalWidth = video.videoWidth || 640;
-      const naturalHeight = video.videoHeight || 480;
+      let naturalWidth = 640;
+      let naturalHeight = 480;
 
-      const originX = videoRect.left - canvasRect.left;
-      const originY = videoRect.top - canvasRect.top;
+      if (liveCapturedPhoto && imageRef.current) {
+        naturalWidth = imageRef.current.naturalWidth || 640;
+        naturalHeight = imageRef.current.naturalHeight || 480;
+      } else if (videoRef.current) {
+        naturalWidth = videoRef.current.videoWidth || 640;
+        naturalHeight = videoRef.current.videoHeight || 480;
+      }
+
+      const originX = targetRect.left - canvasRect.left;
+      const originY = targetRect.top - canvasRect.top;
 
       // Calculate aspect ratio & letterbox/pillarbox offsets for object-contain
       const videoAspect = naturalWidth / naturalHeight;
-      const targetAspect = videoRect.width / videoRect.height;
+      const targetAspect = targetRect.width / targetRect.height;
 
-      let renderedW = videoRect.width;
-      let renderedH = videoRect.height;
+      let renderedW = targetRect.width;
+      let renderedH = targetRect.height;
       let innerOffsetX = 0;
       let innerOffsetY = 0;
 
       if (videoAspect > targetAspect) {
-        renderedW = videoRect.width;
-        renderedH = videoRect.width / videoAspect;
-        innerOffsetY = (videoRect.height - renderedH) / 2;
+        renderedW = targetRect.width;
+        renderedH = targetRect.width / videoAspect;
+        innerOffsetY = (targetRect.height - renderedH) / 2;
       } else {
-        renderedH = videoRect.height;
-        renderedW = videoRect.height * videoAspect;
-        innerOffsetX = (videoRect.width - renderedW) / 2;
+        renderedH = targetRect.height;
+        renderedW = targetRect.height * videoAspect;
+        innerOffsetX = (targetRect.width - renderedW) / 2;
       }
 
       const finalOffsetX = originX + innerOffsetX;
@@ -307,6 +317,8 @@ export const CameraBorrowModal: React.FC<CameraBorrowModalProps> = ({
 
       const scaleX = renderedW / naturalWidth;
       const scaleY = renderedH / naturalHeight;
+      const isDense = detections.length > 6;
+      const placedLabels: Array<{ x: number; y: number; w: number; h: number }> = [];
 
       for (const det of detections) {
         const { x1, y1, x2, y2 } = det.boundingBox;
@@ -315,33 +327,99 @@ export const CameraBorrowModal: React.FC<CameraBorrowModalProps> = ({
         const rw = Math.round((x2 - x1) * scaleX);
         const rh = Math.round((y2 - y1) * scaleY);
 
+        if (rw <= 2 || rh <= 2) continue;
+
         const matchedItem = findMatchingCatalogItem(det.className, det.suggestedItemCode);
         const strokeColor = matchedItem ? '#10B981' : '#F59E0B';
+        const fillColor = matchedItem ? 'rgba(16, 185, 129, 0.08)' : 'rgba(245, 158, 11, 0.05)';
 
+        // 1. Soft tint
+        ctx.fillStyle = fillColor;
+        ctx.fillRect(rx, ry, rw, rh);
+
+        // 2. Clean rounded bounding box
         ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = 2.5;
-        ctx.strokeRect(rx, ry, rw, rh);
+        ctx.lineWidth = 1.5;
+        if (typeof ctx.roundRect === 'function') {
+          ctx.beginPath();
+          ctx.roundRect(rx, ry, rw, rh, 4);
+          ctx.stroke();
+        } else {
+          ctx.strokeRect(rx, ry, rw, rh);
+        }
 
+        // 3. High-tech corner accents
+        const cl = Math.max(4, Math.min(8, Math.floor(Math.min(rw, rh) / 3)));
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(rx, ry + cl); ctx.lineTo(rx, ry); ctx.lineTo(rx + cl, ry);
+        ctx.moveTo(rx + rw - cl, ry); ctx.lineTo(rx + rw, ry); ctx.lineTo(rx + rw, ry + cl);
+        ctx.moveTo(rx, ry + rh - cl); ctx.lineTo(rx, ry + rh); ctx.lineTo(rx + cl, ry + rh);
+        ctx.moveTo(rx + rw - cl, ry + rh); ctx.lineTo(rx + rw, ry + rh); ctx.lineTo(rx + rw, ry + rh - cl);
+        ctx.stroke();
+
+        // 4. Sleek glassmorphism pill badge with collision avoidance
         const friendlyName =
           UBTECH_FRIENDLY_NAMES[det.className] ||
           matchedItem?.name ||
           det.className.replace(/_/g, ' ');
+        const maxLen = isDense ? 14 : 20;
+        const cleanName = friendlyName.length > maxLen ? friendlyName.slice(0, maxLen - 1) + '…' : friendlyName;
+        const confPct = Math.round(det.confidence * 100);
+        const labelText = isDense ? cleanName : `${cleanName} ${confPct}%`;
 
-        const label = `${friendlyName} (${Math.round(det.confidence * 100)}%)`;
+        ctx.font = isDense
+          ? '600 9px system-ui, -apple-system, sans-serif'
+          : '600 10px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        const textMetrics = ctx.measureText(labelText);
+        const pillW = Math.round(textMetrics.width + (isDense ? 14 : 18));
+        const pillH = isDense ? 15 : 17;
 
-        ctx.font = 'bold 12px sans-serif';
-        const textWidth = ctx.measureText(label).width;
+        let pillX = Math.max(finalOffsetX + 2, Math.min(rx, finalOffsetX + renderedW - pillW - 2));
+        let pillY = ry >= pillH + 2 ? ry - (pillH + 2) : Math.min(finalOffsetY + renderedH - pillH - 2, ry + rh + 2);
+
+        // Check collision against already placed badges
+        const isOverlap = placedLabels.some(
+          (pl) =>
+            Math.abs(pl.x - pillX) < (pl.w + pillW) * 0.45 &&
+            Math.abs(pl.y - pillY) < (pl.h + pillH) * 0.7
+        );
+
+        if (isOverlap) {
+          const altY = Math.min(finalOffsetY + renderedH - pillH - 2, ry + rh + 2);
+          const altOverlap = placedLabels.some(
+            (pl) =>
+              Math.abs(pl.x - pillX) < (pl.w + pillW) * 0.45 &&
+              Math.abs(pl.y - altY) < (pl.h + pillH) * 0.7
+          );
+          if (!altOverlap) {
+            pillY = altY;
+          } else if (isDense) {
+            continue; // Suppress messy overlapping badges in dense frames
+          }
+        }
+
+        placedLabels.push({ x: pillX, y: pillY, w: pillW, h: pillH });
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        if (typeof ctx.roundRect === 'function') {
+          ctx.beginPath();
+          ctx.roundRect(pillX, pillY, pillW, pillH, 3.5);
+          ctx.fill();
+        } else {
+          ctx.fillRect(pillX, pillY, pillW, pillH);
+        }
 
         ctx.fillStyle = strokeColor;
-        const labelY = ry >= 24 ? ry - 22 : ry + rh + 2;
-        const textY = ry >= 24 ? ry - 6 : ry + rh + 16;
-        ctx.fillRect(Math.max(finalOffsetX, rx), labelY, textWidth + 12, 22);
+        ctx.beginPath();
+        ctx.arc(pillX + 5.5, pillY + pillH / 2, 2.5, 0, Math.PI * 2);
+        ctx.fill();
 
         ctx.fillStyle = '#FFFFFF';
-        ctx.fillText(label, Math.max(finalOffsetX, rx) + 6, textY);
+        ctx.fillText(labelText, pillX + (isDense ? 11 : 13), pillY + (isDense ? 11 : 12));
       }
     },
-    [findMatchingCatalogItem]
+    [findMatchingCatalogItem, liveCapturedPhoto]
   );
 
   // Process detections and stage matched items
@@ -377,16 +455,22 @@ export const CameraBorrowModal: React.FC<CameraBorrowModalProps> = ({
       setStagedItems((prev) => {
         const updated = { ...prev };
         for (const [itemId, info] of countsMap.entries()) {
-          const maxAvail = info.item.totalAvailable;
+          const rawAvail = typeof info.item.totalAvailable === 'number'
+            ? info.item.totalAvailable
+            : typeof (info.item as any).available === 'number'
+            ? (info.item as any).available
+            : 999;
+          const maxAvail = Math.max(0, rawAvail);
           const currentQty = updated[itemId]?.quantity || 0;
-          const newQty = Math.min(Math.max(currentQty, info.count), maxAvail);
+          const targetQty = Math.max(currentQty, info.count);
+          const finalQty = maxAvail > 0 ? Math.min(targetQty, maxAvail) : Math.max(1, targetQty);
 
           updated[itemId] = {
             itemId: info.item.id,
             itemCode: info.item.code,
             itemName: info.item.name,
             unit: info.item.unit,
-            quantity: newQty > 0 ? newQty : 1,
+            quantity: finalQty,
             maxAvailable: maxAvail,
             matchedFromAi: info.className,
             confidence: info.confidence,
@@ -720,11 +804,17 @@ export const CameraBorrowModal: React.FC<CameraBorrowModalProps> = ({
               {liveCapturedPhoto ? (
                 <div className="relative w-full h-full flex items-center justify-center bg-black">
                   <img
+                    ref={imageRef}
                     src={liveCapturedPhoto.dataUrl}
                     alt="Captured Proof"
                     className="max-h-full max-w-full object-contain"
+                    onLoad={() => rawDetections.length > 0 && drawOverlay(rawDetections)}
                   />
-                  <div className="absolute top-2 left-2 bg-emerald-600/90 text-white text-[11px] font-bold px-2 py-1 rounded shadow-md flex items-center space-x-1">
+                  <canvas
+                    ref={canvasRef}
+                    className="absolute inset-0 pointer-events-none w-full h-full"
+                  />
+                  <div className="absolute top-2 left-2 bg-emerald-600/90 text-white text-[11px] font-bold px-2 py-1 rounded shadow-md flex items-center space-x-1 z-10">
                     <ShieldCheck className="h-3.5 w-3.5" />
                     <span>ĐÃ CHỤP ẢNH HIỆN TẠI: {liveCapturedPhoto.timestamp}</span>
                   </div>
@@ -751,7 +841,7 @@ export const CameraBorrowModal: React.FC<CameraBorrowModalProps> = ({
                     ref={videoRef}
                     playsInline
                     muted
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                   />
                   <canvas
                     ref={canvasRef}
@@ -908,7 +998,16 @@ export const CameraBorrowModal: React.FC<CameraBorrowModalProps> = ({
                       </div>
 
                       <div className="flex items-center justify-between text-[11px] text-slate-500">
-                        <span>Tồn khả dụng: <strong>{item.maxAvailable}</strong> {item.unit}</span>
+                        <span>
+                          Tồn khả dụng:{' '}
+                          <strong className={item.maxAvailable <= 0 ? 'text-rose-600' : 'text-slate-800'}>
+                            {item.maxAvailable}
+                          </strong>{' '}
+                          {item.unit}
+                          {item.maxAvailable <= 0 && (
+                            <span className="ml-1 text-[10px] text-rose-600 font-bold">(Hết hàng)</span>
+                          )}
+                        </span>
                         {item.matchedFromAi && (
                           <span className="text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded font-mono">
                             AI: {item.matchedFromAi} ({Math.round((item.confidence || 0) * 100)}%)

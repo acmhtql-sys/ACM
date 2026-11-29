@@ -550,6 +550,7 @@ export const createBorrowRequestSchema = z
     expectedReturnDate: z.string().datetime().or(z.string().regex(/^\d{4}-\d{2}-\d{2}/, 'Ngày trả dự kiến không đúng định dạng YYYY-MM-DD')),
     purpose: z.string().trim().min(3, 'Mục đích mượn phải ghi rõ ít nhất 3 ký tự'),
     notes: z.string().optional().nullable(),
+    handoverPhotoUrl: z.string().optional().nullable(),
     items: z
       .array(borrowRequestItemSchema)
       .min(1, 'Phiếu mượn phải có ít nhất 1 linh kiện/thiết bị'),
