@@ -88,8 +88,9 @@ export function errorHandler(
   }
 
   // Internal Server Error Fallback
+  const fallbackMessage = err?.message || 'Đã xảy ra lỗi máy chủ nội bộ';
   return res.status(500).json({
     success: false,
-    message: 'Đã xảy ra lỗi máy chủ nội bộ',
+    message: fallbackMessage,
   });
 }

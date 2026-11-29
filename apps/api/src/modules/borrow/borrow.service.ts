@@ -334,27 +334,45 @@ export class BorrowService {
       }
     }
 
+    // Ensure column exists in DB if handoverPhotoUrl is present
+    let supportsHandoverPhoto = false;
+    if ((input as any).handoverPhotoUrl) {
+      try {
+        await prisma.$executeRawUnsafe(
+          'ALTER TABLE "borrow_requests" ADD COLUMN IF NOT EXISTS "handoverPhotoUrl" TEXT'
+        );
+        supportsHandoverPhoto = true;
+      } catch {
+        supportsHandoverPhoto = false;
+      }
+    }
+
     const requestNumber = await generateBorrowRequestNumber(prisma);
 
     const created = await runBorrowTransaction(async (tx) => {
-      const borrowReq = await tx.borrowRequest.create({
-        data: {
-          requestNumber,
-          borrowerId,
-          status: BorrowStatus.PENDING,
-          purpose: input.purpose,
-          expectedBorrowDate: new Date(input.expectedBorrowDate),
-          expectedReturnDate: new Date(input.expectedReturnDate),
-          notes: input.notes,
-          handoverPhotoUrl: (input as any).handoverPhotoUrl || null,
-          details: {
-            create: Array.from(itemMap.entries()).map(([itemId, quantity]) => ({
-              itemId,
-              quantity,
-              returnedQuantity: 0,
-            })),
-          },
+      const createData: any = {
+        requestNumber,
+        borrowerId,
+        status: BorrowStatus.PENDING,
+        purpose: input.purpose,
+        expectedBorrowDate: new Date(input.expectedBorrowDate),
+        expectedReturnDate: new Date(input.expectedReturnDate),
+        notes: input.notes,
+        details: {
+          create: Array.from(itemMap.entries()).map(([itemId, quantity]) => ({
+            itemId,
+            quantity,
+            returnedQuantity: 0,
+          })),
         },
+      };
+
+      if (supportsHandoverPhoto && (input as any).handoverPhotoUrl) {
+        createData.handoverPhotoUrl = (input as any).handoverPhotoUrl;
+      }
+
+      const borrowReq = await tx.borrowRequest.create({
+        data: createData,
         include: {
           borrower: { select: { id: true, fullName: true, email: true } },
           details: { include: { item: { select: { id: true, code: true, name: true, unit: true } } } },

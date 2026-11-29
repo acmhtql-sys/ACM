@@ -336,8 +336,8 @@ export const CreateBorrowModal: React.FC<CreateBorrowModalProps> = ({
           (!err.response || err.response.status >= 500 || err.response.status === 413)
         ) {
           console.warn('Retrying borrow request without raw photo attachment...');
-          const fallbackPayload = { ...payload, handoverPhotoUrl: null };
-          res = await apiClient.post('/borrow-requests', fallbackPayload);
+          const { handoverPhotoUrl: _, ...cleanPayload } = payload;
+          res = await apiClient.post('/borrow-requests', cleanPayload);
         } else {
           throw err;
         }
