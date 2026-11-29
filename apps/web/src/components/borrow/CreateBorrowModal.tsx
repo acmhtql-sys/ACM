@@ -218,10 +218,17 @@ export const CreateBorrowModal: React.FC<CreateBorrowModalProps> = ({
 
   const backdropDismiss = useModalDismiss(isOpen, onClose, submitting);
 
-  if (!isOpen) return null;
-
   // Find item details
-  const getItemById = (id: string) => catalogItems.find((it) => it.id === id);
+  const getItemById = useCallback(
+    (id: string) => catalogItems.find((it) => it.id === id),
+    [catalogItems]
+  );
+
+  const validItems = useMemo(() => itemsList.filter((it) => it.itemId), [itemsList]);
+  const totalQuantity = useMemo(
+    () => validItems.reduce((sum, it) => sum + (it.quantity || 0), 0),
+    [validItems]
+  );
 
   // Helpers for item row manipulation
   const handleAddItemRow = () => {
@@ -257,11 +264,7 @@ export const CreateBorrowModal: React.FC<CreateBorrowModalProps> = ({
     );
   };
 
-  const validItems = useMemo(() => itemsList.filter((it) => it.itemId), [itemsList]);
-  const totalQuantity = useMemo(
-    () => validItems.reduce((sum, it) => sum + (it.quantity || 0), 0),
-    [validItems]
-  );
+  if (!isOpen) return null;
 
   // Form submit
   const handleSubmit = async (e: React.FormEvent) => {
