@@ -18,6 +18,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -57,6 +58,7 @@ const navGroups: NavGroup[] = [
     items: [
       { name: 'Mượn & Trả (Borrow & Return)', path: '/borrow-return', icon: ClipboardList },
       { name: 'Giao dịch kho (Stock Tx)', path: '/transactions', icon: ArrowLeftRight },
+      { name: 'Xử lý hàng tồn & thanh lý', path: '/disposal', icon: Trash2 },
     ],
   },
   {

@@ -409,6 +409,7 @@ export interface ReturnTransactionResponse {
     email: string;
   };
   notes?: string | null;
+  evidencePhotoUrl?: string | null;
   details: ReturnDetailResponse[];
   createdAt: string | Date;
   updatedAt: string | Date;
@@ -464,6 +465,8 @@ export interface BorrowRequestResponse {
   actualReturnDate?: string | Date | null;
   rejectionReason?: string | null;
   notes?: string | null;
+  handoverPhotoUrl?: string | null;
+  handoverNotes?: string | null;
   itemCount: number;
   details: BorrowDetailResponse[];
   reservations?: StockReservationResponse[];
@@ -585,4 +588,111 @@ export interface OverdueLoanItem {
 export interface BorrowReturnReportResponse {
   summary: BorrowReturnReportSummary;
   overdueList: OverdueLoanItem[];
+}
+
+// ==========================================
+// BORROW & RETURN AUDIT JOURNAL (NHẬT KÝ MƯỢN - TRẢ)
+// ==========================================
+
+export interface BorrowJournalSummary {
+  totalLoans: number;              // Tổng số lượt mượn đã phát sinh
+  missingIncidentsCount: number;   // Số lần thiếu linh kiện khi trả
+  overdueCount: number;            // Số lần trả trễ hạn
+  totalUnitsBorrowed: number;      // Tổng số linh kiện (chiếc) đã mượn
+  totalUnitsReturned: number;      // Tổng số linh kiện (chiếc) đã trả
+  totalUnitsMissing: number;       // Số linh kiện còn thiếu chưa trả
+}
+
+export interface BorrowJournalItemDetail {
+  id: string;
+  itemId: string;
+  itemCode: string;
+  itemName: string;
+  unit: string;
+  borrowedQuantity: number;
+  returnedQuantity: number;
+  missingQuantity: number;
+  condition: string;
+  notes?: string | null;
+}
+
+export interface BorrowJournalItem {
+  id: string;
+  requestNumber: string;
+  borrower: {
+    id: string;
+    fullName: string;
+    email: string;
+    studentOrStaffId?: string | null;
+    phoneNumber?: string | null;
+  };
+  borrowedAt: string | Date | null;
+  expectedReturnDate: string | Date;
+  actualReturnDate?: string | Date | null;
+  items: BorrowJournalItemDetail[];
+  totalBorrowed: number;
+  totalReturned: number;
+  totalMissing: number;
+  status: string; // 'HANDED_OVER' | 'RETURNED' | 'PARTIALLY_RETURNED' | 'OVERDUE' | 'PARTIALLY_RETURNED_OVERDUE' | 'PENDING'
+  statusLabel: string;
+  isOverdue: boolean;
+  hasMissing: boolean;
+  approver?: { fullName: string; email: string } | null;
+  receiver?: { fullName: string; email: string } | null;
+  handoverPhotoUrl?: string | null;
+  returnPhotoUrl?: string | null;
+  notes?: string | null;
+  createdAt: string | Date;
+}
+
+export interface BorrowJournalResponse {
+  summary: BorrowJournalSummary;
+  items: BorrowJournalItem[];
+  pagination: PaginationMeta;
+}
+
+// ==========================================
+// INVENTORY DISPOSAL & WRITE-OFF (XỬ LÝ HÀNG TỒN & THANH LÝ)
+// ==========================================
+
+export type DisposalStatus =
+  | 'PROPOSED'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'DISPOSING'
+  | 'COMPLETED'
+  | 'CANCELLED';
+
+export type DisposalCondition =
+  | 'DAMAGED'
+  | 'OBSOLETE'
+  | 'UNSERVICEABLE'
+  | 'AGING'
+  | 'UNKNOWN';
+
+export interface DisposalRecordResponse {
+  id: string;
+  recordNumber: string;
+  itemId: string;
+  item?: { id: string; code: string; name: string; unit: string };
+  locationId: string;
+  location?: { id: string; code: string; name: string; type: string };
+  quantity: number;
+  condition: DisposalCondition;
+  reason: string;
+  method?: string | null;
+  evidenceUrl?: string | null;
+  status: DisposalStatus;
+  proposedById: string;
+  proposedBy?: { id: string; fullName: string; email: string };
+  approvedById?: string | null;
+  approvedBy?: { id: string; fullName: string; email: string } | null;
+  approvalNotes?: string | null;
+  approvedAt?: string | Date | null;
+  executedById?: string | null;
+  executedBy?: { id: string; fullName: string; email: string } | null;
+  executionNotes?: string | null;
+  executedAt?: string | Date | null;
+  createdAt: string | Date;
+  updatedAt: string | Date;
 }

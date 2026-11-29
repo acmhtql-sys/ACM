@@ -5,7 +5,7 @@ import { authenticate } from '../../middleware/auth';
 import { authorizeRoles } from '../../middleware/rbac';
 import { UserRole } from '@prisma/client';
 import { reportsService } from './reports.service';
-import { queryReportsSchema } from '@acm/shared';
+import { queryReportsSchema, queryBorrowJournalSchema } from '@acm/shared';
 import { AppError } from '../../shared/AppError';
 
 export const reportsRouter = Router();
@@ -232,6 +232,29 @@ reportsRouter.get(
     try {
       const alerts = await reportsService.getLowStockAlerts(req.user!);
       return sendSuccess(res, alerts, 'Báo cáo cảnh báo tồn kho sắp hết và đã hết');
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * GET /api/v1/reports/borrow-journal
+ * Retrieves complete Borrow & Return Journal with 6 core KPIs and detailed transaction audit items.
+ * Accessible to all authenticated users (students restricted to their own loan history).
+ */
+reportsRouter.get(
+  '/borrow-journal',
+  authenticate,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const parsed = queryBorrowJournalSchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new AppError('Dữ liệu truy vấn nhật ký mượn - trả không hợp lệ', 422, parsed.error.issues);
+      }
+
+      const journal = await reportsService.getBorrowJournal(parsed.data, req.user!);
+      return sendSuccess(res, journal, 'Nhật ký mượn - trả và thống kê vi phạm');
     } catch (err) {
       next(err);
     }

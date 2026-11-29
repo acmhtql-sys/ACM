@@ -75,6 +75,8 @@ export function formatBorrowRequestResponse(b: any): BorrowRequestResponse {
       b.actualReturnDate instanceof Date ? b.actualReturnDate.toISOString() : b.actualReturnDate,
     rejectionReason: b.rejectionReason,
     notes: b.notes,
+    handoverPhotoUrl: b.handoverPhotoUrl || null,
+    handoverNotes: b.handoverNotes || null,
     itemCount: b.details?.length || 0,
     details: (b.details || []).map((d: any) => ({
       id: d.id,
@@ -133,6 +135,7 @@ export function formatBorrowRequestResponse(b: any): BorrowRequestResponse {
           }
         : undefined,
       notes: rt.notes,
+      evidencePhotoUrl: rt.evidencePhotoUrl || null,
       details: (rt.details || []).map((rd: any) => ({
         id: rd.id,
         returnTransactionId: rd.returnTransactionId,
@@ -770,6 +773,8 @@ export class BorrowService {
           status: BorrowStatus.HANDED_OVER,
           actualBorrowDate: new Date(),
           notes: appendNote,
+          handoverPhotoUrl: (input as any).handoverPhotoUrl || (input as any).borrowEvidenceUrl || undefined,
+          handoverNotes: input.notes || undefined,
         },
         include: {
           borrower: { select: { id: true, fullName: true, email: true } },
@@ -989,6 +994,7 @@ export class BorrowService {
           borrowRequestId: req.id,
           receiverId: currentUser.id,
           notes: input.notes,
+          evidencePhotoUrl: input.evidencePhotoUrl || null,
         },
       });
 

@@ -1,0 +1,864 @@
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import {
+  Trash2,
+  Plus,
+  Search,
+  Filter,
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  Clock,
+  RefreshCw,
+  Package,
+  Layers,
+  ShieldCheck,
+  ShieldAlert,
+  ArrowRight,
+  FileText,
+  X,
+  Sliders,
+  Check,
+} from 'lucide-react';
+import { apiClient } from '../../services/api';
+import { useAuth } from '../../hooks/useAuth';
+import {
+  DisposalRecordResponse,
+  DisposalStatus,
+  DisposalCondition,
+  ItemResponse,
+  LocationResponse,
+  StockBalanceResponse,
+} from '@acm/shared';
+
+export const DisposalManagementView: React.FC = () => {
+  const { user } = useAuth();
+  const isAdminOrManager = user?.role === 'ADMIN' || user?.role === 'LAB_MANAGER';
+
+  const [records, setRecords] = useState<DisposalRecordResponse[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Filter & Search
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [conditionFilter, setConditionFilter] = useState<string>('ALL');
+
+  // Master Data
+  const [items, setItems] = useState<ItemResponse[]>([]);
+  const [locations, setLocations] = useState<LocationResponse[]>([]);
+  const [balances, setBalances] = useState<StockBalanceResponse[]>([]);
+
+  // Modal States
+  const [isProposeModalOpen, setIsProposeModalOpen] = useState<boolean>(false);
+  const [reviewingRecord, setReviewingRecord] = useState<DisposalRecordResponse | null>(null);
+  const [executingRecord, setExecutingRecord] = useState<DisposalRecordResponse | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  // Form State: Propose
+  const [proposeItemId, setProposeItemId] = useState<string>('');
+  const [proposeLocationId, setProposeLocationId] = useState<string>('');
+  const [proposeQuantity, setProposeQuantity] = useState<number>(1);
+  const [proposeCondition, setProposeCondition] = useState<DisposalCondition>('DAMAGED');
+  const [proposeReason, setProposeReason] = useState<string>('');
+  const [proposeMethod, setProposeMethod] = useState<string>('');
+  const [proposeEvidenceUrl, setProposeEvidenceUrl] = useState<string>('');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  // Form State: Review (Step 2)
+  const [reviewDecision, setReviewDecision] = useState<'APPROVE' | 'REJECT' | 'REQUEST_REINSPECTION'>('APPROVE');
+  const [reviewNotes, setReviewNotes] = useState<string>('');
+
+  // Form State: Execute (Step 3 & 4)
+  const [executeActualQty, setExecuteActualQty] = useState<number>(1);
+  const [executeMethod, setExecuteMethod] = useState<string>('Tiêu hủy');
+  const [executeNotes, setExecuteNotes] = useState<string>('');
+
+  const fetchDisposals = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params: Record<string, any> = {};
+      if (searchTerm.trim()) params.search = searchTerm.trim();
+      if (statusFilter !== 'ALL') params.status = statusFilter;
+      if (conditionFilter !== 'ALL') params.condition = conditionFilter;
+
+      const res = await apiClient.get('/disposal', { params });
+      if (res.data?.success) {
+        setRecords(res.data.data);
+      } else {
+        setError(res.data?.message || 'Không thể tải danh sách thanh lý');
+      }
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Lỗi khi tải dữ liệu thanh lý');
+    } finally {
+      setLoading(false);
+    }
+  }, [searchTerm, statusFilter, conditionFilter]);
+
+  const fetchMasterData = async () => {
+    try {
+      const [itRes, locRes, balRes] = await Promise.all([
+        apiClient.get('/items'),
+        apiClient.get('/locations'),
+        apiClient.get('/inventory/balances'),
+      ]);
+      if (itRes.data?.success) setItems(itRes.data.data.filter((i: any) => i.isActive));
+      if (locRes.data?.success) setLocations(locRes.data.data.filter((l: any) => l.isActive));
+      if (balRes.data?.success) setBalances(balRes.data.data);
+    } catch (e) {
+      console.error('Lỗi khi tải master data thanh lý:', e);
+    }
+  };
+
+  useEffect(() => {
+    fetchDisposals();
+    fetchMasterData();
+  }, [fetchDisposals]);
+
+  // Selected item onHand lookup
+  const selectedBalance = useMemo(() => {
+    if (!proposeItemId || !proposeLocationId) return 0;
+    const b = balances.find((sb) => sb.itemId === proposeItemId && sb.locationId === proposeLocationId);
+    return b?.onHand || 0;
+  }, [proposeItemId, proposeLocationId, balances]);
+
+  // Handle Step 1: Submit Proposal
+  const handleProposeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+
+    if (!proposeItemId) {
+      setFormError('Vui lòng chọn linh kiện cần xử lý');
+      return;
+    }
+    if (!proposeLocationId) {
+      setFormError('Vui lòng chọn vị trí lưu kho của linh kiện');
+      return;
+    }
+    if (proposeQuantity <= 0 || proposeQuantity > selectedBalance) {
+      setFormError(`Số lượng đề xuất phải > 0 và <= tồn thực tế (${selectedBalance})`);
+      return;
+    }
+    if (!proposeReason.trim() || proposeReason.trim().length < 5) {
+      setFormError('Lý do đề xuất bắt buộc và phải có ít nhất 5 ký tự');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const res = await apiClient.post('/disposal/propose', {
+        itemId: proposeItemId,
+        locationId: proposeLocationId,
+        quantity: proposeQuantity,
+        condition: proposeCondition,
+        reason: proposeReason.trim(),
+        method: proposeMethod.trim() || null,
+        evidenceUrl: proposeEvidenceUrl.trim() || null,
+      });
+
+      if (res.data?.success) {
+        setStatusMessage({ type: 'success', text: 'Đã tạo đề xuất thanh lý thành công (Mã: ' + res.data.data.recordNumber + ')' });
+        setIsProposeModalOpen(false);
+        // Reset form
+        setProposeItemId('');
+        setProposeLocationId('');
+        setProposeQuantity(1);
+        setProposeReason('');
+        setProposeMethod('');
+        setProposeEvidenceUrl('');
+        await fetchDisposals();
+      }
+    } catch (err: any) {
+      setFormError(err.response?.data?.message || 'Có lỗi xảy ra khi tạo đề xuất thanh lý');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Handle Step 2: Approve / Reject / Re-inspect
+  const handleReviewSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewingRecord) return;
+
+    setIsSubmitting(true);
+    try {
+      const res = await apiClient.patch(`/disposal/${reviewingRecord.id}/approve`, {
+        decision: reviewDecision,
+        notes: reviewNotes.trim() || null,
+      });
+
+      if (res.data?.success) {
+        setStatusMessage({
+          type: 'success',
+          text: `Đã ${reviewDecision === 'APPROVE' ? 'phê duyệt' : reviewDecision === 'REJECT' ? 'từ chối' : 'yêu cầu kiểm tra lại'} phiếu ${reviewingRecord.recordNumber}`,
+        });
+        setReviewingRecord(null);
+        setReviewNotes('');
+        await fetchDisposals();
+      }
+    } catch (err: any) {
+      setStatusMessage({ type: 'error', text: err.response?.data?.message || 'Lỗi khi xử lý phê duyệt' });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Handle Step 3 & 4: Execute Disposal
+  const handleExecuteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!executingRecord) return;
+
+    if (executeActualQty <= 0 || executeActualQty > executingRecord.quantity) {
+      alert(`Số lượng thực tế phải > 0 và <= số lượng đã duyệt (${executingRecord.quantity})`);
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const res = await apiClient.post(`/disposal/${executingRecord.id}/execute`, {
+        actualQuantity: executeActualQty,
+        method: executeMethod.trim(),
+        notes: executeNotes.trim() || null,
+      });
+
+      if (res.data?.success) {
+        setStatusMessage({
+          type: 'success',
+          text: `Thanh lý thành công! Đã khấu trừ ${executeActualQty} sản phẩm khỏi tồn kho và ghi sổ lịch sử.`,
+        });
+        setExecutingRecord(null);
+        setExecuteNotes('');
+        await fetchDisposals();
+      }
+    } catch (err: any) {
+      setStatusMessage({ type: 'error', text: err.response?.data?.message || 'Lỗi khi thực hiện thanh lý' });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const getConditionLabel = (cond: DisposalCondition) => {
+    switch (cond) {
+      case 'DAMAGED':
+        return <span className="text-rose-600 bg-rose-50 px-2 py-0.5 rounded font-medium">Bị hư hỏng</span>;
+      case 'OBSOLETE':
+        return <span className="text-amber-700 bg-amber-50 px-2 py-0.5 rounded font-medium">Không còn nhu cầu</span>;
+      case 'UNSERVICEABLE':
+        return <span className="text-red-700 bg-red-50 px-2 py-0.5 rounded font-medium">Không thể sử dụng</span>;
+      case 'AGING':
+        return <span className="text-blue-700 bg-blue-50 px-2 py-0.5 rounded font-medium">Tồn kho lâu ngày</span>;
+      case 'UNKNOWN':
+      default:
+        return <span className="text-slate-600 bg-slate-100 px-2 py-0.5 rounded font-medium">Cần đánh giá lại</span>;
+    }
+  };
+
+  const getStatusBadge = (st: DisposalStatus) => {
+    switch (st) {
+      case 'PROPOSED':
+        return (
+          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+            <Clock className="h-3.5 w-3.5 text-amber-600" />
+            <span>Chờ phê duyệt</span>
+          </span>
+        );
+      case 'APPROVED':
+        return (
+          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+            <Check className="h-3.5 w-3.5 text-blue-600" />
+            <span>Đã duyệt (Chờ thanh lý)</span>
+          </span>
+        );
+      case 'COMPLETED':
+        return (
+          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+            <span>Đã thanh lý & ghi kho</span>
+          </span>
+        );
+      case 'REJECTED':
+        return (
+          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+            <XCircle className="h-3.5 w-3.5 text-rose-600" />
+            <span>Từ chối</span>
+          </span>
+        );
+      case 'CANCELLED':
+        return (
+          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
+            <span>Đã hủy</span>
+          </span>
+        );
+      default:
+        return <span className="px-2 py-0.5 rounded text-xs bg-slate-100">{st}</span>;
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Thông báo trạng thái */}
+      {statusMessage && (
+        <div
+          className={`rounded-xl border p-4 text-xs font-semibold flex items-center justify-between ${
+            statusMessage.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
+          }`}
+        >
+          <span>{statusMessage.text}</span>
+          <button onClick={() => setStatusMessage(null)} className="text-slate-400 hover:text-slate-600">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Header và Nút đề xuất thanh lý */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900 sm:text-xl">
+            Quản lý Hàng tồn & Thanh lý (Inventory Disposal)
+          </h2>
+          <p className="text-xs text-slate-500">
+            Quy trình 4 bước chuẩn: Đề xuất xử lý → Phê duyệt thẩm quyền → Thanh lý thực tế → Cập nhật số dư kho an toàn
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setFormError(null);
+            setIsProposeModalOpen(true);
+          }}
+          className="inline-flex items-center space-x-2 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-rose-700 transition cursor-pointer"
+        >
+          <Plus className="h-4 w-4" />
+          <span>+ Đề xuất thanh lý mới</span>
+        </button>
+      </div>
+
+      {/* Thanh tìm kiếm và bộ lọc */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div className="relative flex-1 min-w-[240px]">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Tìm theo mã phiếu (DSP-...), linh kiện, lý do, người đề xuất..."
+            className="w-full pl-10 pr-4 py-2 text-xs rounded-xl border border-slate-200 focus:border-rose-500 focus:outline-none"
+          />
+        </div>
+
+        <div className="flex items-center space-x-2">
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-700"
+          >
+            <option value="ALL">-- Tất cả trạng thái --</option>
+            <option value="PROPOSED">Chờ phê duyệt</option>
+            <option value="APPROVED">Đã duyệt (Chờ thanh lý)</option>
+            <option value="COMPLETED">Đã thanh lý & ghi kho</option>
+            <option value="REJECTED">Bị từ chối</option>
+          </select>
+
+          <select
+            value={conditionFilter}
+            onChange={(e) => setConditionFilter(e.target.value)}
+            className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-700"
+          >
+            <option value="ALL">-- Tất cả tình trạng --</option>
+            <option value="DAMAGED">Bị hư hỏng</option>
+            <option value="OBSOLETE">Không còn nhu cầu</option>
+            <option value="UNSERVICEABLE">Không thể sử dụng</option>
+            <option value="AGING">Tồn kho lâu ngày</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={fetchDisposals}
+            className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 transition"
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+      </div>
+
+      {/* Danh sách phiếu thanh lý */}
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+        {loading && records.length === 0 ? (
+          <div className="p-12 text-center text-slate-400">
+            <RefreshCw className="h-6 w-6 animate-spin mx-auto text-rose-500" />
+            <p className="mt-2 text-xs">Đang tải danh sách thanh lý...</p>
+          </div>
+        ) : records.length === 0 ? (
+          <div className="p-12 text-center text-slate-400 space-y-2">
+            <Trash2 className="h-8 w-8 mx-auto text-slate-300" />
+            <p className="text-sm font-semibold text-slate-600">Chưa có phiếu thanh lý nào</p>
+            <p className="text-xs">Bấm "+ Đề xuất thanh lý mới" để lập phiếu rà soát hàng tồn hoặc linh kiện hỏng.</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs text-slate-600 border-collapse">
+              <thead className="bg-slate-50 border-b border-slate-200 font-bold uppercase tracking-wider text-[11px] text-slate-500">
+                <tr>
+                  <th className="py-3 px-4">Mã phiếu</th>
+                  <th className="py-3 px-4">Linh kiện & Vị trí</th>
+                  <th className="py-3 px-4 text-center">Số lượng</th>
+                  <th className="py-3 px-4">Tình trạng</th>
+                  <th className="py-3 px-4">Lý do & Phương án</th>
+                  <th className="py-3 px-4 text-center">Trạng thái</th>
+                  <th className="py-3 px-4">Tiến trình xác nhận</th>
+                  <th className="py-3 px-4 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {records.map((r) => (
+                  <tr key={r.id} className="hover:bg-slate-50/60 transition">
+                    <td className="py-3 px-4 font-mono font-bold text-slate-900">{r.recordNumber}</td>
+                    <td className="py-3 px-4">
+                      <div className="font-semibold text-slate-900">
+                        [{r.item?.code}] {r.item?.name}
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        Vị trí: [{r.location?.code}] {r.location?.name}
+                      </div>
+                    </td>
+                    <td className="py-3 px-4 text-center font-mono font-bold text-slate-800 text-sm">
+                      {r.quantity} {r.item?.unit}
+                    </td>
+                    <td className="py-3 px-4">{getConditionLabel(r.condition)}</td>
+                    <td className="py-3 px-4 max-w-xs">
+                      <div className="text-slate-800 line-clamp-2">{r.reason}</div>
+                      {r.method && <div className="text-[11px] text-slate-500 font-medium">Phương án: {r.method}</div>}
+                    </td>
+                    <td className="py-3 px-4 text-center">{getStatusBadge(r.status)}</td>
+                    <td className="py-3 px-4 text-[11px] space-y-0.5">
+                      <div>
+                        <span className="text-slate-400">Đề xuất: </span>
+                        <span className="font-medium text-slate-700">{r.proposedBy?.fullName}</span>
+                      </div>
+                      {r.approvedBy && (
+                        <div>
+                          <span className="text-slate-400">Duyệt: </span>
+                          <span className="font-medium text-blue-700">{r.approvedBy.fullName}</span>
+                        </div>
+                      )}
+                      {r.executedBy && (
+                        <div>
+                          <span className="text-slate-400">Thực hiện: </span>
+                          <span className="font-medium text-emerald-700">{r.executedBy.fullName}</span>
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      {/* Bước 2: Nút Phê duyệt cho Admin/Manager khi status == PROPOSED */}
+                      {r.status === 'PROPOSED' && isAdminOrManager && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReviewingRecord(r);
+                            setReviewDecision('APPROVE');
+                            setReviewNotes('');
+                          }}
+                          className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition cursor-pointer"
+                        >
+                          Phê duyệt
+                        </button>
+                      )}
+
+                      {/* Bước 3: Nút Thanh lý cho Admin/Manager khi status == APPROVED */}
+                      {r.status === 'APPROVED' && isAdminOrManager && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExecutingRecord(r);
+                            setExecuteActualQty(r.quantity);
+                            setExecuteMethod(r.method || 'Tiêu hủy');
+                            setExecuteNotes('');
+                          }}
+                          className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-rose-600 text-white hover:bg-rose-700 transition cursor-pointer shadow-xs"
+                        >
+                          Thực hiện thanh lý
+                        </button>
+                      )}
+
+                      {r.status === 'COMPLETED' && (
+                        <span className="text-[11px] font-medium text-emerald-600">Đã xong</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* MODAL 1: BƯỚC 1 – TẠO ĐỀ XUẤT XỬ LÝ HÀNG TỒN */}
+      {isProposeModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="relative w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-slate-200 my-8 overflow-hidden">
+            <div className="flex items-center justify-between border-b border-slate-100 bg-rose-50/50 px-6 py-4">
+              <div className="flex items-center space-x-2">
+                <Trash2 className="h-5 w-5 text-rose-600" />
+                <h3 className="text-base font-bold text-slate-900">Bước 1: Đề xuất xử lý hàng tồn / hỏng</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsProposeModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleProposeSubmit} className="p-6 space-y-4 text-xs">
+              {formError && (
+                <div className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 font-semibold">
+                  {formError}
+                </div>
+              )}
+
+              {/* Chọn linh kiện */}
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Linh kiện cần xử lý <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={proposeItemId}
+                  onChange={(e) => setProposeItemId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-rose-500 focus:outline-none"
+                  required
+                >
+                  <option value="">-- Chọn linh kiện --</option>
+                  {items.map((it) => (
+                    <option key={it.id} value={it.id}>
+                      [{it.code}] {it.name} ({it.unit})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Chọn vị trí lưu kho */}
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Vị trí lưu kho <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={proposeLocationId}
+                  onChange={(e) => setProposeLocationId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-rose-500 focus:outline-none"
+                  required
+                >
+                  <option value="">-- Chọn vị trí kho --</option>
+                  {locations.map((loc) => (
+                    <option key={loc.id} value={loc.id}>
+                      [{loc.type}] {loc.code} - {loc.name}
+                    </option>
+                  ))}
+                </select>
+                {proposeItemId && proposeLocationId && (
+                  <p className="mt-1 text-[11px] text-slate-500 font-medium">
+                    Tồn thực tế hiện có tại vị trí:{' '}
+                    <b className="text-slate-900 font-mono">{selectedBalance}</b> sản phẩm
+                  </p>
+                )}
+              </div>
+
+              {/* Số lượng & Tình trạng */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Số lượng đề xuất <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max={selectedBalance || 1}
+                    value={proposeQuantity}
+                    onChange={(e) => setProposeQuantity(parseInt(e.target.value, 10) || 1)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-mono font-bold focus:border-rose-500 focus:outline-none"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Phân loại tình trạng <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={proposeCondition}
+                    onChange={(e) => setProposeCondition(e.target.value as DisposalCondition)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium focus:border-rose-500 focus:outline-none"
+                  >
+                    <option value="DAMAGED">Linh kiện bị hư hỏng</option>
+                    <option value="OBSOLETE">Không còn nhu cầu sử dụng</option>
+                    <option value="UNSERVICEABLE">Không thể sử dụng</option>
+                    <option value="AGING">Tồn kho lâu ngày</option>
+                    <option value="UNKNOWN">Cần đánh giá lại</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Lý do đề xuất */}
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Lý do đề xuất xử lý <span className="text-red-500">* (tối thiểu 5 ký tự)</span>
+                </label>
+                <textarea
+                  value={proposeReason}
+                  onChange={(e) => setProposeReason(e.target.value)}
+                  placeholder="Ví dụ: Đã hỏng mạch sau giờ thực hành không thể sửa chữa / Hàng hết hạn dùng..."
+                  rows={2}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-rose-500 focus:outline-none"
+                  required
+                />
+              </div>
+
+              {/* Phương án đề xuất (Tùy chọn) */}
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Phương án xử lý dự kiến</label>
+                <input
+                  type="text"
+                  value={proposeMethod}
+                  onChange={(e) => setProposeMethod(e.target.value)}
+                  placeholder="Ví dụ: Tiêu hủy / Rã linh kiện phụ / Xuất bán phế liệu..."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-rose-500 focus:outline-none"
+                />
+              </div>
+
+              {/* Minh chứng ảnh (URL) */}
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Đường dẫn ảnh minh chứng (nếu có)</label>
+                <input
+                  type="text"
+                  value={proposeEvidenceUrl}
+                  onChange={(e) => setProposeEvidenceUrl(e.target.value)}
+                  placeholder="https://... hoặc data:image/..."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-mono focus:border-rose-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end space-x-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsProposeModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold"
+                >
+                  Hủy bỏ
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="px-5 py-2 rounded-xl bg-rose-600 text-white font-semibold hover:bg-rose-700 disabled:opacity-50 transition"
+                >
+                  {isSubmitting ? 'Đang gửi...' : 'Gửi đề xuất'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: BƯỚC 2 – KIỂM TRA VÀ PHÊ DUYỆT (ADMIN / MANAGER) */}
+      {reviewingRecord && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="relative w-full max-w-md rounded-2xl bg-white shadow-2xl border border-slate-200 my-8 overflow-hidden">
+            <div className="flex items-center justify-between border-b border-slate-100 bg-blue-50/50 px-6 py-4">
+              <div className="flex items-center space-x-2">
+                <ShieldCheck className="h-5 w-5 text-blue-600" />
+                <h3 className="text-base font-bold text-slate-900">Bước 2: Phê duyệt đề xuất thanh lý</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviewingRecord(null)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleReviewSubmit} className="p-6 space-y-4 text-xs">
+              <div className="bg-slate-50 p-3 rounded-xl space-y-1">
+                <div>
+                  Mã phiếu: <b>{reviewingRecord.recordNumber}</b>
+                </div>
+                <div>
+                  Linh kiện: <b>[{reviewingRecord.item?.code}] {reviewingRecord.item?.name}</b>
+                </div>
+                <div>
+                  Số lượng đề xuất: <b>{reviewingRecord.quantity}</b> {reviewingRecord.item?.unit}
+                </div>
+                <div>
+                  Người đề xuất: <b>{reviewingRecord.proposedBy?.fullName}</b>
+                </div>
+                <div>
+                  Lý do: <i>{reviewingRecord.reason}</i>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Quyết định thẩm định:</label>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setReviewDecision('APPROVE')}
+                    className={`py-2 px-2 text-center rounded-xl border text-xs font-bold transition cursor-pointer ${
+                      reviewDecision === 'APPROVE'
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                        : 'bg-white text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    Phê duyệt
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReviewDecision('REQUEST_REINSPECTION')}
+                    className={`py-2 px-2 text-center rounded-xl border text-xs font-bold transition cursor-pointer ${
+                      reviewDecision === 'REQUEST_REINSPECTION'
+                        ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                        : 'bg-white text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    Kiểm tra lại
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReviewDecision('REJECT')}
+                    className={`py-2 px-2 text-center rounded-xl border text-xs font-bold transition cursor-pointer ${
+                      reviewDecision === 'REJECT'
+                        ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                        : 'bg-white text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    Từ chối
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Ghi chú xác nhận thẩm quyền:</label>
+                <textarea
+                  value={reviewNotes}
+                  onChange={(e) => setReviewNotes(e.target.value)}
+                  placeholder="Ghi chú đánh giá, hướng dẫn kiểm tra bổ sung hoặc lý do từ chối..."
+                  rows={3}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end space-x-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setReviewingRecord(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="px-5 py-2 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-50 transition cursor-pointer"
+                >
+                  {isSubmitting ? 'Đang lưu...' : 'Lưu kết quả duyệt'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: BƯỚC 3 & 4 – THỰC HIỆN THANH LÝ & GHI SỔ TỒN KHO */}
+      {executingRecord && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="relative w-full max-w-md rounded-2xl bg-white shadow-2xl border border-slate-200 my-8 overflow-hidden">
+            <div className="flex items-center justify-between border-b border-slate-100 bg-rose-50/50 px-6 py-4">
+              <div className="flex items-center space-x-2">
+                <Trash2 className="h-5 w-5 text-rose-600" />
+                <h3 className="text-base font-bold text-slate-900">Bước 3 & 4: Thực hiện thanh lý kho</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExecutingRecord(null)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleExecuteSubmit} className="p-6 space-y-4 text-xs">
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900 space-y-1">
+                <p className="font-bold flex items-center space-x-1.5">
+                  <AlertTriangle className="h-4 w-4 text-amber-600" />
+                  <span>Xác nhận khấu trừ tồn kho thực tế</span>
+                </p>
+                <p className="text-[11px] text-amber-800">
+                  Sau khi xác nhận, hệ thống sẽ tự động trừ số lượng thực tế khỏi kho OnHand, ghi sổ StockMovement và lưu
+                  lịch sử vĩnh viễn (không xóa linh kiện gốc).
+                </p>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Số lượng thực tế thanh lý <span className="text-red-500">* (Tối đa {executingRecord.quantity})</span>
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max={executingRecord.quantity}
+                  value={executeActualQty}
+                  onChange={(e) => setExecuteActualQty(parseInt(e.target.value, 10) || 1)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-mono font-bold focus:border-rose-500 focus:outline-none"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Phương án thực hiện <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={executeMethod}
+                  onChange={(e) => setExecuteMethod(e.target.value)}
+                  placeholder="Ví dụ: Tiêu hủy an toàn / Tái chế / Bán thanh lý phế liệu..."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-rose-500 focus:outline-none"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Biên bản / Ghi chú thực hiện:</label>
+                <textarea
+                  value={executeNotes}
+                  onChange={(e) => setExecuteNotes(e.target.value)}
+                  placeholder="Ghi chú người chứng kiến, số biên bản hoặc chi tiết quá trình hủy..."
+                  rows={3}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-rose-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end space-x-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setExecutingRecord(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold"
+                >
+                  Hủy bỏ
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="px-5 py-2 rounded-xl bg-rose-600 text-white font-semibold hover:bg-rose-700 disabled:opacity-50 transition cursor-pointer shadow-sm"
+                >
+                  {isSubmitting ? 'Đang ghi sổ...' : 'Xác nhận hoàn tất thanh lý'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -9,6 +9,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { StatusBadge } from '../components/StatusBadge';
+import { BorrowJournalView } from '../components/borrow/BorrowJournalView';
 import { useAuth } from '../hooks/useAuth';
 import { apiClient } from '../services/api';
 import {
@@ -426,121 +427,9 @@ export const ReportsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Tab 2: Borrow-Return Operations & Overdue Loans */}
+      {/* Tab 2: Borrow-Return Operations & Audit Journal */}
       {activeTab === 'borrowReturn' && (
-        <div className="space-y-6">
-          {/* Summary KPI Cards */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
-            <div className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-sm">
-              <div className="text-[11px] font-medium text-slate-500">Tổng phiếu</div>
-              <div className="mt-1 text-lg font-bold text-slate-900">{borrowReport?.summary.totalRequests ?? 0}</div>
-            </div>
-            <div className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-sm">
-              <div className="text-[11px] font-medium text-blue-600">Đã duyệt</div>
-              <div className="mt-1 text-lg font-bold text-blue-700">{borrowReport?.summary.approvedCount ?? 0}</div>
-            </div>
-            <div className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-sm">
-              <div className="text-[11px] font-medium text-indigo-600">Đang mượn</div>
-              <div className="mt-1 text-lg font-bold text-indigo-700">{borrowReport?.summary.handedOverCount ?? 0}</div>
-            </div>
-            <div className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-sm">
-              <div className="text-[11px] font-medium text-emerald-600">Đã trả đủ</div>
-              <div className="mt-1 text-lg font-bold text-emerald-700">{borrowReport?.summary.returnedCount ?? 0}</div>
-            </div>
-            <div className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-sm">
-              <div className="text-[11px] font-medium text-cyan-600">Trả 1 phần</div>
-              <div className="mt-1 text-lg font-bold text-cyan-700">{borrowReport?.summary.partiallyReturnedCount ?? 0}</div>
-            </div>
-            <div className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-sm">
-              <div className="text-[11px] font-medium text-rose-600">Quá hạn</div>
-              <div className="mt-1 text-lg font-bold text-rose-700">{borrowReport?.summary.overdueCount ?? 0}</div>
-            </div>
-            <div className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-sm">
-              <div className="text-[11px] font-medium text-amber-600">Hỏng / Mất</div>
-              <div className="mt-1 text-lg font-bold text-amber-700">{borrowReport?.summary.damagedOrLostCount ?? 0}</div>
-            </div>
-            <div className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-sm">
-              <div className="text-[11px] font-medium text-purple-600">Tỷ lệ trả</div>
-              <div className="mt-1 text-lg font-bold text-purple-700">{borrowReport?.summary.returnRatePercent ?? 100}%</div>
-            </div>
-          </div>
-
-          {/* Overdue Loans List */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">
-                Danh sách phiếu mượn quá hạn ({borrowReport?.overdueList.length ?? 0})
-              </h3>
-              <button
-                onClick={exportOverdueCsv}
-                disabled={!borrowReport || borrowReport.overdueList.length === 0}
-                className="inline-flex items-center space-x-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-50"
-              >
-                <Download className="h-3.5 w-3.5 text-slate-500" />
-                <span>Xuất CSV Phiếu quá hạn</span>
-              </button>
-            </div>
-
-            <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
-                    <tr>
-                      <th className="px-4 py-3">Mã phiếu</th>
-                      <th className="px-4 py-3">Người mượn</th>
-                      <th className="px-4 py-3">Mục đích</th>
-                      <th className="px-4 py-3">Hạn trả</th>
-                      <th className="px-4 py-3 text-center">Quá hạn</th>
-                      <th className="px-4 py-3">Chi tiết linh kiện</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {loading ? (
-                      <tr>
-                        <td colSpan={6} className="py-8 text-center text-slate-400">
-                          <RefreshCw className="mx-auto h-5 w-5 animate-spin text-blue-600" />
-                          <span className="mt-2 block">Đang nạp dữ liệu mượn trả...</span>
-                        </td>
-                      </tr>
-                    ) : !borrowReport || borrowReport.overdueList.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="py-8 text-center text-slate-400">
-                          Tuyệt vời! Hiện không có phiếu mượn nào bị quá hạn.
-                        </td>
-                      </tr>
-                    ) : (
-                      borrowReport.overdueList.map((loan) => (
-                        <tr key={loan.id} className="hover:bg-slate-50/70">
-                          <td className="px-4 py-2.5 font-mono font-medium text-slate-900">{loan.requestNumber}</td>
-                          <td className="px-4 py-2.5">
-                            <div className="font-medium text-slate-900">{loan.borrowerName || '—'}</div>
-                            <div className="text-[11px] text-slate-400">{loan.borrowerEmail || '—'}</div>
-                          </td>
-                          <td className="px-4 py-2.5 text-slate-600">{loan.purpose || '—'}</td>
-                          <td className="px-4 py-2.5 text-slate-600">
-                            {new Date(loan.expectedReturnDate).toLocaleDateString('vi-VN')}
-                          </td>
-                          <td className="px-4 py-2.5 text-center">
-                            <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-xs font-bold text-rose-700">
-                              {loan.daysOverdue} ngày
-                            </span>
-                          </td>
-                          <td className="px-4 py-2.5 text-slate-700">
-                            {loan.items.map((itm, idx) => (
-                              <div key={idx} className="text-[11px]">
-                                <span className="font-medium">{itm.name || itm.code}</span>: {itm.returnedQuantity}/{itm.quantity}
-                              </div>
-                            ))}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        </div>
+        <BorrowJournalView />
       )}
 
       {/* Tab 3: Low Stock Alerts */}

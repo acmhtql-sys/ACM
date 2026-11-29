@@ -584,6 +584,8 @@ export const cancelBorrowRequestSchema = z.object({
 // Handover Borrow Request Schema
 export const handoverBorrowRequestSchema = z.object({
   notes: z.string().optional().nullable(),
+  handoverPhotoUrl: z.string().optional().nullable(),
+  borrowEvidenceUrl: z.string().optional().nullable(),
 });
 
 // Return Borrow Item Schema
@@ -599,6 +601,7 @@ export const returnBorrowItemSchema = z.object({
 export const returnBorrowRequestSchema = z.object({
   items: z.array(returnBorrowItemSchema).min(1, 'Phải có ít nhất 1 linh kiện được hoàn trả'),
   notes: z.string().optional().nullable(),
+  evidencePhotoUrl: z.string().optional().nullable(),
 });
 
 // Query Borrow Requests Schema
@@ -660,6 +663,54 @@ export type HandoverBorrowRequestInput = z.infer<typeof handoverBorrowRequestSch
 export type ReturnBorrowItemInput = z.infer<typeof returnBorrowItemSchema>;
 export type ReturnBorrowRequestInput = z.infer<typeof returnBorrowRequestSchema>;
 export type QueryBorrowRequestsInput = z.infer<typeof queryBorrowRequestsSchema>;
+
+// Borrow Journal Schema & Types
+export const queryBorrowJournalSchema = z.object({
+  page: z.preprocess((val) => (val !== undefined && val !== '' ? Number(val) : 1), z.number().int().min(1).default(1)),
+  limit: z.preprocess((val) => (val !== undefined && val !== '' ? Number(val) : 20), z.number().int().min(1).max(100).default(20)),
+  search: z.string().trim().optional(),
+  status: z.string().optional(),
+  startDate: z.string().optional(),
+  endDate: z.string().optional(),
+  borrowerId: z.string().optional(),
+  hasViolation: booleanQueryParam,
+});
+export type QueryBorrowJournalInput = z.infer<typeof queryBorrowJournalSchema>;
+
+// Inventory Disposal & Write-off Schemas & Types
+export const proposeDisposalSchema = z.object({
+  itemId: z.string().uuid('ID linh kiện không hợp lệ'),
+  locationId: z.string().uuid('ID vị trí kho không hợp lệ'),
+  quantity: z.number().int().positive('Số lượng đề xuất thanh lý phải lớn hơn 0'),
+  condition: z.enum(['DAMAGED', 'OBSOLETE', 'UNSERVICEABLE', 'AGING', 'UNKNOWN']),
+  reason: z.string().min(5, 'Lý do đề xuất phải có ít nhất 5 ký tự'),
+  evidenceUrl: z.string().optional().nullable(),
+  method: z.string().optional().nullable(),
+});
+export type ProposeDisposalInput = z.infer<typeof proposeDisposalSchema>;
+
+export const approveDisposalSchema = z.object({
+  decision: z.enum(['APPROVE', 'REJECT', 'REQUEST_REINSPECTION']),
+  notes: z.string().optional().nullable(),
+});
+export type ApproveDisposalInput = z.infer<typeof approveDisposalSchema>;
+
+export const executeDisposalSchema = z.object({
+  actualQuantity: z.number().int().positive('Số lượng thực tế thanh lý phải lớn hơn 0'),
+  method: z.string().min(2, 'Vui lòng nêu rõ phương án thanh lý (tiêu hủy, tái chế, bán...)'),
+  notes: z.string().optional().nullable(),
+  evidenceUrl: z.string().optional().nullable(),
+});
+export type ExecuteDisposalInput = z.infer<typeof executeDisposalSchema>;
+
+export const queryDisposalSchema = z.object({
+  page: z.preprocess((val) => (val !== undefined && val !== '' ? Number(val) : 1), z.number().int().min(1).default(1)),
+  limit: z.preprocess((val) => (val !== undefined && val !== '' ? Number(val) : 20), z.number().int().min(1).max(100).default(20)),
+  search: z.string().trim().optional(),
+  status: z.string().optional(),
+  condition: z.string().optional(),
+});
+export type QueryDisposalInput = z.infer<typeof queryDisposalSchema>;
 
 
 // Idempotency Query Schemas & Types (Step S2A)

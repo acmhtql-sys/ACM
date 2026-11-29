@@ -904,6 +904,7 @@ export class Stage4CReturnWriterService {
           borrowRequestId: borrow.id,
           receiverId: currentUser.id,
           notes: notes || null,
+          evidencePhotoUrl: (op as any)?.physical_evidence_ref || null,
         },
       });
 

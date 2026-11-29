@@ -128,6 +128,9 @@ model User {
   kitsCreated             Kit[]                   @relation("UserKitCreatedRelation")
   auditLogs               AuditLog[]
   idempotencyRecords      IdempotencyRecord[]
+  proposedDisposals       DisposalRecord[]        @relation("DisposalProposedBy")
+  approvedDisposals       DisposalRecord[]        @relation("DisposalApprovedBy")
+  executedDisposals       DisposalRecord[]        @relation("DisposalExecutedBy")
 
   @@index([roleId])
   @@index([role])
@@ -175,6 +178,7 @@ model Item {
   borrowDetails           BorrowDetail[]
   returnDetails           ReturnDetail[]
   kitItems                KitItem[]
+  disposalRecords         DisposalRecord[]
 
   @@index([categoryId])
   @@index([type])
@@ -202,6 +206,7 @@ model Location {
   stockTransactionDetails       StockTransactionDetail[] @relation("TransferFromLocation")
   stockTransactionDetailsDest   StockTransactionDetail[] @relation("TransferToLocation")
   kits                          Kit[]
+  disposalRecords               DisposalRecord[]
 
   @@index([parentId])
   @@index([type])
@@ -358,6 +363,8 @@ model BorrowRequest {
   actualReturnDate   DateTime?
   rejectionReason    String?
   notes              String?
+  handoverPhotoUrl   String?
+  handoverNotes      String?
   details            BorrowDetail[]
   reservations       StockReservation[]
   returnTransactions ReturnTransaction[]
@@ -399,6 +406,7 @@ model ReturnTransaction {
   receiverId      String         @db.Uuid
   receiver        User           @relation("ReceiverRelation", fields: [receiverId], references: [id])
   notes           String?
+  evidencePhotoUrl String?
   details         ReturnDetail[]
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
@@ -502,4 +510,62 @@ model KitItem {
   @@index([kitId])
   @@index([itemId])
   @@map("kit_items")
+}
+
+// ==========================================
+// DISPOSAL MODULE (XỬ LÝ HÀNG TỒN & THANH LÝ)
+// ==========================================
+
+enum DisposalStatus {
+  PROPOSED      // Chờ xác nhận / Đề xuất
+  APPROVED      // Đã phê duyệt
+  REJECTED      // Từ chối
+  DISPOSING     // Đang thanh lý
+  COMPLETED     // Đã thanh lý
+  CANCELLED     // Đã hủy đề xuất
+}
+
+enum DisposalCondition {
+  DAMAGED          // Bị hư hỏng
+  OBSOLETE         // Không còn nhu cầu sử dụng / lỗi thời
+  UNSERVICEABLE    // Không thể sử dụng
+  AGING            // Tồn kho lâu ngày
+  UNKNOWN          // Chưa xác định / cần đánh giá lại
+}
+
+model DisposalRecord {
+  id             String            @id @default(uuid()) @db.Uuid
+  recordNumber   String            @unique // DSP-YYYYMMDD-XXXX
+  itemId         String            @db.Uuid
+  item           Item              @relation(fields: [itemId], references: [id])
+  locationId     String            @db.Uuid
+  location       Location          @relation(fields: [locationId], references: [id])
+  quantity       Int
+  condition      DisposalCondition @default(DAMAGED)
+  reason         String
+  method         String?           // Phương án thanh lý (Tái chế, Tiêu hủy, Bán thanh lý...)
+  evidenceUrl    String?           // Link ảnh / tài liệu minh chứng
+  status         DisposalStatus    @default(PROPOSED)
+  
+  proposedById   String            @db.Uuid
+  proposedBy     User              @relation("DisposalProposedBy", fields: [proposedById], references: [id])
+  
+  approvedById   String?           @db.Uuid
+  approvedBy     User?             @relation("DisposalApprovedBy", fields: [approvedById], references: [id])
+  approvalNotes  String?
+  approvedAt     DateTime?
+  
+  executedById   String?           @db.Uuid
+  executedBy     User?             @relation("DisposalExecutedBy", fields: [executedById], references: [id])
+  executionNotes String?
+  executedAt     DateTime?
+  
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([itemId])
+  @@index([locationId])
+  @@index([status])
+  @@index([proposedById])
+  @@map("disposal_records")
 }

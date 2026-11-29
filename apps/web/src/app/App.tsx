@@ -10,6 +10,7 @@ import { CategoriesPage } from '../pages/CategoriesPage';
 import { KitsPage } from '../pages/KitsPage';
 import { InventoryPage } from '../pages/InventoryPage';
 import { StockTransactionsPage } from '../pages/StockTransactionsPage';
+import { DisposalPage } from '../pages/DisposalPage';
 import { BorrowReturnPage } from '../pages/BorrowReturnPage';
 import { UsersPage } from '../pages/UsersPage';
 import { ReportsPage } from '../pages/ReportsPage';
@@ -64,6 +65,7 @@ export const App: React.FC = () => {
           <Route path="kits" element={<RoleProtectedPage path="/kits"><KitsPage /></RoleProtectedPage>} />
           <Route path="inventory" element={<RoleProtectedPage path="/inventory"><InventoryPage /></RoleProtectedPage>} />
           <Route path="transactions" element={<RoleProtectedPage path="/transactions"><StockTransactionsPage /></RoleProtectedPage>} />
+          <Route path="disposal" element={<RoleProtectedPage path="/disposal"><DisposalPage /></RoleProtectedPage>} />
           <Route path="borrow-return" element={<BorrowReturnPage />} />
           <Route path="users" element={<RoleProtectedPage path="/users"><UsersPage /></RoleProtectedPage>} />
           <Route path="reports" element={<RoleProtectedPage path="/reports"><ReportsPage /></RoleProtectedPage>} />

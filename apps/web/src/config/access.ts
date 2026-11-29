@@ -11,6 +11,7 @@ export const PAGE_ACCESS: Readonly<Record<string, readonly AcmRole[]>> = {
   '/kits': ALL,
   '/inventory': OPERATORS,
   '/transactions': OPERATORS,
+  '/disposal': OPERATORS,
   '/borrow-return': ALL, // Student has read-only access inside the page.
   '/users': ['ADMIN'],
   '/reports': ['ADMIN'],

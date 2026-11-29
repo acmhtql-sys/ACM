@@ -10,6 +10,10 @@ import {
   OverdueLoanItem,
   LowStockAlertItem,
   QueryReportsInput,
+  QueryBorrowJournalInput,
+  BorrowJournalResponse,
+  BorrowJournalSummary,
+  BorrowJournalItem,
 } from '@acm/shared';
 
 export class ReportsService {
@@ -219,6 +223,307 @@ export class ReportsService {
 
     alerts.sort((a, b) => a.urgencyRatio - b.urgencyRatio);
     return alerts;
+  }
+
+  /**
+   * Phân hệ Nhật ký Mượn - Trả toàn diện:
+   * 1. 6 chỉ số KPI: Tổng lượt mượn, Số lần thiếu, Số lần trễ, Tổng LK mượn, Tổng LK trả, LK còn thiếu.
+   * 2. Chi tiết nhật ký giao dịch: mã phiếu, người mượn, thời gian, số lượng từng LK, tình trạng, ảnh minh chứng 2 chiều.
+   * 3. Phân loại trạng thái chuẩn xác, bộ lọc thời gian & vi phạm.
+   */
+  async getBorrowJournal(
+    query: QueryBorrowJournalInput,
+    currentUser: AuthenticatedUser
+  ): Promise<BorrowJournalResponse> {
+    const now = new Date();
+    const page = Number(query.page) || 1;
+    const limit = Math.min(Number(query.limit) || 20, 100);
+    const skip = (page - 1) * limit;
+
+    // RBAC: Học sinh chỉ xem nhật ký của chính mình
+    const isStudent = currentUser.role === 'STUDENT';
+    const effectiveBorrowerId = isStudent ? currentUser.id : query.borrowerId;
+
+    // Tính toán 6 chỉ số KPI tổng thể (không gộp số lượt giao dịch và số lượng linh kiện)
+    const baseWhere: any = {};
+    if (effectiveBorrowerId) {
+      baseWhere.borrowerId = effectiveBorrowerId;
+    }
+
+    // Lấy tất cả phiếu phát sinh bàn giao/hoàn trả để tính KPI chính xác
+    const allDispatched = await prisma.borrowRequest.findMany({
+      where: {
+        ...baseWhere,
+        status: { in: [BorrowStatus.HANDED_OVER, BorrowStatus.RETURNED, BorrowStatus.PARTIALLY_RETURNED] },
+      },
+      include: {
+        details: true,
+      },
+    });
+
+    const totalLoans = allDispatched.length;
+    let missingIncidentsCount = 0;
+    let overdueCount = 0;
+    let totalUnitsBorrowed = 0;
+    let totalUnitsReturned = 0;
+
+    for (const loan of allDispatched) {
+      let loanBorrowed = 0;
+      let loanReturned = 0;
+      for (const d of loan.details) {
+        loanBorrowed += d.quantity;
+        loanReturned += d.returnedQuantity || 0;
+      }
+      totalUnitsBorrowed += loanBorrowed;
+      totalUnitsReturned += loanReturned;
+
+      // Đánh giá vi phạm thiếu linh kiện
+      if (loan.status === BorrowStatus.PARTIALLY_RETURNED || loanReturned < loanBorrowed) {
+        missingIncidentsCount++;
+      }
+
+      // Đánh giá vi phạm trễ hạn
+      const isCurrentlyOverdue =
+        (loan.status === BorrowStatus.HANDED_OVER || loan.status === BorrowStatus.PARTIALLY_RETURNED) &&
+        Boolean(loan.expectedReturnDate && now.getTime() > new Date(loan.expectedReturnDate).getTime());
+      const isReturnedLate =
+        Boolean(loan.actualReturnDate && loan.expectedReturnDate && new Date(loan.actualReturnDate).getTime() > new Date(loan.expectedReturnDate).getTime());
+
+      if (isCurrentlyOverdue || isReturnedLate) {
+        overdueCount++;
+      }
+    }
+
+    const totalUnitsMissing = Math.max(0, totalUnitsBorrowed - totalUnitsReturned);
+
+    const summary: BorrowJournalSummary = {
+      totalLoans,
+      missingIncidentsCount,
+      overdueCount,
+      totalUnitsBorrowed,
+      totalUnitsReturned,
+      totalUnitsMissing,
+    };
+
+    // Xây dựng điều kiện lọc cho danh sách
+    const filterWhere: any = {};
+    if (effectiveBorrowerId) {
+      filterWhere.borrowerId = effectiveBorrowerId;
+    }
+
+    if (query.search?.trim()) {
+      const term = query.search.trim();
+      filterWhere.OR = [
+        { requestNumber: { contains: term, mode: 'insensitive' } },
+        { borrower: { fullName: { contains: term, mode: 'insensitive' } } },
+        { borrower: { email: { contains: term, mode: 'insensitive' } } },
+        { purpose: { contains: term, mode: 'insensitive' } },
+        { details: { some: { item: { name: { contains: term, mode: 'insensitive' } } } } },
+        { details: { some: { item: { code: { contains: term, mode: 'insensitive' } } } } },
+      ];
+    }
+
+    if (query.startDate) {
+      const start = new Date(query.startDate);
+      if (!isNaN(start.getTime())) {
+        filterWhere.createdAt = { ...(filterWhere.createdAt || {}), gte: start };
+      }
+    }
+
+    if (query.endDate) {
+      const end = new Date(query.endDate);
+      if (!isNaN(end.getTime())) {
+        end.setHours(23, 59, 59, 999);
+        filterWhere.createdAt = { ...(filterWhere.createdAt || {}), lte: end };
+      }
+    }
+
+    if (query.status) {
+      if (query.status === 'OVERDUE') {
+        filterWhere.status = { in: [BorrowStatus.HANDED_OVER, BorrowStatus.PARTIALLY_RETURNED] };
+        filterWhere.expectedReturnDate = { lt: now };
+      } else if (query.status === 'PARTIALLY_RETURNED_OVERDUE') {
+        filterWhere.status = BorrowStatus.PARTIALLY_RETURNED;
+        filterWhere.expectedReturnDate = { lt: now };
+      } else if (Object.values(BorrowStatus).includes(query.status as BorrowStatus)) {
+        filterWhere.status = query.status as BorrowStatus;
+      }
+    }
+
+    if (query.hasViolation) {
+      filterWhere.OR = [
+        { status: BorrowStatus.PARTIALLY_RETURNED },
+        {
+          status: { in: [BorrowStatus.HANDED_OVER, BorrowStatus.PARTIALLY_RETURNED] },
+          expectedReturnDate: { lt: now },
+        },
+      ];
+    }
+
+    const [totalRecords, records] = await Promise.all([
+      prisma.borrowRequest.count({ where: filterWhere }),
+      prisma.borrowRequest.findMany({
+        where: filterWhere,
+        include: {
+          borrower: {
+            select: { id: true, fullName: true, email: true, phoneNumber: true, studentOrStaffId: true },
+          },
+          approver: {
+            select: { id: true, fullName: true, email: true },
+          },
+          details: {
+            include: {
+              item: { select: { id: true, code: true, name: true, unit: true } },
+            },
+          },
+          returnTransactions: {
+            include: {
+              receiver: { select: { id: true, fullName: true, email: true } },
+              details: true,
+            },
+            orderBy: { createdAt: 'desc' },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit,
+      }),
+    ]);
+
+    const items: BorrowJournalItem[] = records.map((r) => {
+      let borrowedUnits = 0;
+      let returnedUnits = 0;
+
+      const itemDetails = r.details.map((d) => {
+        const bQty = d.quantity;
+        const rQty = d.returnedQuantity || 0;
+        const mQty = Math.max(0, bQty - rQty);
+        borrowedUnits += bQty;
+        returnedUnits += rQty;
+
+        // Tìm condition từ return detail nếu có
+        let condition = 'GOOD';
+        for (const rt of r.returnTransactions) {
+          const matched = rt.details.find((rd) => rd.itemId === d.itemId);
+          if (matched) {
+            condition = matched.condition;
+            break;
+          }
+        }
+
+        return {
+          id: d.id,
+          itemId: d.itemId,
+          itemCode: d.item?.code || '',
+          itemName: d.item?.name || '',
+          unit: d.item?.unit || 'cái',
+          borrowedQuantity: bQty,
+          returnedQuantity: rQty,
+          missingQuantity: mQty,
+          condition,
+          notes: d.notes,
+        };
+      });
+
+      const totalMissing = Math.max(0, borrowedUnits - returnedUnits);
+      const isOverdue =
+        (r.status === BorrowStatus.HANDED_OVER || r.status === BorrowStatus.PARTIALLY_RETURNED) &&
+        Boolean(r.expectedReturnDate && now.getTime() > new Date(r.expectedReturnDate).getTime());
+      const hasMissing = totalMissing > 0 && r.status !== BorrowStatus.PENDING && r.status !== BorrowStatus.CANCELLED;
+
+      // Xác định trạng thái nghiệp vụ chuẩn xác
+      let statusKey = r.status as string;
+      let statusLabel = 'Đang xử lý';
+
+      if (r.status === BorrowStatus.PENDING) {
+        statusKey = 'PENDING';
+        statusLabel = 'Chờ xác nhận';
+      } else if (r.status === BorrowStatus.APPROVED) {
+        statusKey = 'APPROVED';
+        statusLabel = 'Đã duyệt (Chờ nhận)';
+      } else if (r.status === BorrowStatus.HANDED_OVER) {
+        if (isOverdue) {
+          statusKey = 'OVERDUE';
+          statusLabel = 'Trả trễ hạn (Đang mượn)';
+        } else {
+          statusKey = 'HANDED_OVER';
+          statusLabel = 'Đang mượn';
+        }
+      } else if (r.status === BorrowStatus.PARTIALLY_RETURNED) {
+        if (isOverdue) {
+          statusKey = 'PARTIALLY_RETURNED_OVERDUE';
+          statusLabel = 'Trả thiếu & trễ hạn';
+        } else {
+          statusKey = 'PARTIALLY_RETURNED';
+          statusLabel = 'Trả thiếu linh kiện';
+        }
+      } else if (r.status === BorrowStatus.RETURNED) {
+        const isLate = Boolean(
+          r.actualReturnDate &&
+          r.expectedReturnDate &&
+          new Date(r.actualReturnDate).getTime() > new Date(r.expectedReturnDate).getTime()
+        );
+        if (isLate) {
+          statusKey = 'RETURNED_OVERDUE';
+          statusLabel = 'Đã trả đủ (Trễ hạn)';
+        } else {
+          statusKey = 'RETURNED';
+          statusLabel = 'Đã trả đầy đủ';
+        }
+      } else if (r.status === BorrowStatus.CANCELLED) {
+        statusKey = 'CANCELLED';
+        statusLabel = 'Đã hủy phiếu';
+      } else if (r.status === BorrowStatus.REJECTED) {
+        statusKey = 'REJECTED';
+        statusLabel = 'Đã từ chối';
+      }
+
+      const latestReturn = r.returnTransactions[0];
+
+      return {
+        id: r.id,
+        requestNumber: r.requestNumber,
+        borrower: {
+          id: r.borrower.id,
+          fullName: r.borrower.fullName,
+          email: r.borrower.email,
+          phoneNumber: r.borrower.phoneNumber,
+          studentOrStaffId: r.borrower.studentOrStaffId,
+        },
+        borrowedAt: r.actualBorrowDate || r.createdAt,
+        expectedReturnDate: r.expectedReturnDate,
+        actualReturnDate: r.actualReturnDate || latestReturn?.createdAt || null,
+        items: itemDetails,
+        totalBorrowed: borrowedUnits,
+        totalReturned: returnedUnits,
+        totalMissing,
+        status: statusKey,
+        statusLabel,
+        isOverdue,
+        hasMissing,
+        approver: r.approver ? { fullName: r.approver.fullName, email: r.approver.email } : null,
+        receiver: latestReturn?.receiver
+          ? { fullName: latestReturn.receiver.fullName, email: latestReturn.receiver.email }
+          : null,
+        handoverPhotoUrl: r.handoverPhotoUrl || null,
+        returnPhotoUrl: latestReturn?.evidencePhotoUrl || null,
+        notes: r.notes || null,
+        createdAt: r.createdAt,
+      };
+    });
+
+    return {
+      summary,
+      items,
+      pagination: {
+        page,
+        limit,
+        totalItems: totalRecords,
+        totalPages: Math.ceil(totalRecords / limit) || 1,
+        hasNextPage: page < (Math.ceil(totalRecords / limit) || 1),
+        hasPrevPage: page > 1,
+      },
+    };
   }
 }
 

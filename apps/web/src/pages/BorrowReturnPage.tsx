@@ -14,10 +14,13 @@ import {
   ShieldAlert,
   Camera,
   CheckCircle,
+  FileText,
 } from 'lucide-react';
 import { isCameraReturnEnabled } from '../config/features';
 import { CameraReturnModal } from '../components/camera/CameraReturnModal';
+import { CameraBorrowModal } from '../components/camera/CameraBorrowModal';
 import { CreateBorrowModal } from '../components/borrow/CreateBorrowModal';
+import { BorrowJournalView } from '../components/borrow/BorrowJournalView';
 import { StatusBadge } from '../components/StatusBadge';
 import { apiClient } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
@@ -86,6 +89,11 @@ export const BorrowReturnPage: React.FC = () => {
     type: 'success' | 'error' | 'warning';
     text: string;
   } | null>(null);
+
+  // Main view switcher: OPERATIONS vs JOURNAL
+  const [mainView, setMainView] = useState<'OPERATIONS' | 'JOURNAL'>('OPERATIONS');
+  // Handover Camera AI modal state
+  const [cameraHandoverBorrow, setCameraHandoverBorrow] = useState<BorrowRecord | null>(null);
 
   // Create borrow modal state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
@@ -226,7 +234,7 @@ export const BorrowReturnPage: React.FC = () => {
     }
   };
 
-  const handleHandover = async (id: string) => {
+  const handleHandover = async (id: string, photoUrl?: string) => {
     if (!isOperator) {
       setStatusMessage({
         type: 'error',
@@ -238,12 +246,15 @@ export const BorrowReturnPage: React.FC = () => {
     setStatusMessage(null);
     try {
       const res = await apiClient.patch(`/borrow-requests/${id}/handover`, {
-        notes: 'Bàn giao linh kiện tại quầy Lab',
+        notes: photoUrl ? 'Bàn giao linh kiện (Camera AI Verified)' : 'Bàn giao linh kiện tại quầy Lab',
+        handoverPhotoUrl: photoUrl || undefined,
       });
       if (res.data?.success) {
         setStatusMessage({
           type: 'success',
-          text: 'Bàn giao kho thành công! Linh kiện đã chuyển sang trạng thái đang mượn.',
+          text: photoUrl
+            ? 'Bàn giao kho thành công với ảnh minh chứng Camera AI! Linh kiện đã chuyển sang trạng thái đang mượn.'
+            : 'Bàn giao kho thành công! Linh kiện đã chuyển sang trạng thái đang mượn.',
         });
         await fetchBorrows();
       }
@@ -358,9 +369,11 @@ export const BorrowReturnPage: React.FC = () => {
       return;
     }
 
+    const photoUrl = evidencePhoto || capturedEvidencePhoto;
     const payload = {
       items,
       notes: effectiveNotes.trim() || 'Hoàn trả linh kiện tại phòng Lab',
+      evidencePhotoUrl: photoUrl || undefined,
     };
     const record: PendingBorrowReturn = {
       version: 1,
@@ -734,7 +747,47 @@ export const BorrowReturnPage: React.FC = () => {
         </div>
       )}
 
-      {/* Filter & Search Bar */}
+      {/* Top Main View Switcher: Operations vs Audit Journal */}
+      <div className="flex items-center space-x-2 border-b border-slate-200 pb-3">
+        <button
+          type="button"
+          onClick={() => setMainView('OPERATIONS')}
+          className={`px-4 py-2 text-xs font-bold rounded-xl transition flex items-center space-x-2 cursor-pointer ${
+            mainView === 'OPERATIONS'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'
+          }`}
+        >
+          <ClipboardList className="h-4 w-4" />
+          <span>Phiếu mượn đang xử lý</span>
+          <span
+            className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+              mainView === 'OPERATIONS' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'
+            }`}
+          >
+            {borrows.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMainView('JOURNAL')}
+          className={`px-4 py-2 text-xs font-bold rounded-xl transition flex items-center space-x-2 cursor-pointer ${
+            mainView === 'JOURNAL'
+              ? 'bg-indigo-600 text-white shadow-sm'
+              : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'
+          }`}
+        >
+          <FileText className="h-4 w-4" />
+          <span>Nhật ký Mượn - Trả (Audit Journal & 6 KPIs)</span>
+        </button>
+      </div>
+
+      {mainView === 'JOURNAL' ? (
+        <BorrowJournalView />
+      ) : (
+        <>
+          {/* Filter & Search Bar */}
       <div className="flex flex-col space-y-3 lg:flex-row lg:items-center lg:justify-between lg:space-y-0 gap-3">
         {/* Modern Segmented Pill Tabs */}
         <div className="flex flex-wrap gap-1 bg-slate-100/90 p-1 rounded-2xl border border-slate-200/80">
@@ -904,12 +957,21 @@ export const BorrowReturnPage: React.FC = () => {
                             {b.status === 'APPROVED' && (
                               <div className="inline-flex items-center space-x-1.5">
                                 <button
+                                  onClick={() => setCameraHandoverBorrow(b)}
+                                  disabled={actionLoading === b.id || !isOperator}
+                                  className="inline-flex items-center space-x-1 rounded bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
+                                  title="Quét camera AI xác nhận linh kiện và chụp ảnh minh chứng"
+                                >
+                                  <Camera className="h-3 w-3 text-emerald-600" />
+                                  <span>Quét AI</span>
+                                </button>
+                                <button
                                   onClick={() => handleHandover(b.id)}
                                   disabled={actionLoading === b.id || !isOperator}
-                                  className="inline-flex items-center space-x-1 rounded bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                                  className="inline-flex items-center space-x-1 rounded bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 cursor-pointer"
                                 >
                                   <ArrowRight className="h-3 w-3" />
-                                  <span>Bàn giao kho</span>
+                                  <span>Giao ngay</span>
                                 </button>
                                 <button
                                   onClick={() => handleCancel(b.id)}
@@ -1080,19 +1142,20 @@ export const BorrowReturnPage: React.FC = () => {
                         {b.status === 'APPROVED' && (
                           <div className="grid grid-cols-2 gap-2">
                             <button
-                              onClick={() => handleHandover(b.id)}
+                              onClick={() => setCameraHandoverBorrow(b)}
                               disabled={actionLoading === b.id || !isOperator}
-                              className="inline-flex items-center justify-center space-x-1 rounded-xl bg-indigo-600 py-2 text-xs font-bold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50"
+                              className="inline-flex items-center justify-center space-x-1 rounded-xl bg-emerald-600 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
                             >
-                              <ArrowRight className="h-3.5 w-3.5" />
-                              <span>Bàn giao kho</span>
+                              <Camera className="h-3.5 w-3.5" />
+                              <span>Quét AI giao</span>
                             </button>
                             <button
-                              onClick={() => handleCancel(b.id)}
-                              disabled={actionLoading === b.id || !isManager}
-                              className="rounded-xl bg-slate-100 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200 disabled:opacity-50"
+                              onClick={() => handleHandover(b.id)}
+                              disabled={actionLoading === b.id || !isOperator}
+                              className="inline-flex items-center justify-center space-x-1 rounded-xl bg-indigo-600 py-2 text-xs font-bold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
                             >
-                              Hủy phiếu
+                              <ArrowRight className="h-3.5 w-3.5" />
+                              <span>Giao ngay</span>
                             </button>
                           </div>
                         )}
@@ -1134,6 +1197,28 @@ export const BorrowReturnPage: React.FC = () => {
           )}
         </div>
       </div>
+      </>
+      )}
+
+      {/* Camera AI Handover Modal */}
+      {cameraHandoverBorrow && (
+        <CameraBorrowModal
+          isOpen={Boolean(cameraHandoverBorrow)}
+          onClose={() => setCameraHandoverBorrow(null)}
+          catalogItems={(cameraHandoverBorrow.details || []).map((d) => ({
+            id: d.itemId,
+            code: d.item?.code || 'ITEM',
+            name: d.item?.name || 'Linh kiện',
+            unit: d.item?.unit || 'cái',
+            totalAvailable: d.quantity,
+          }))}
+          onApplyBorrowItems={async (_items, liveProof) => {
+            const borrowId = cameraHandoverBorrow.id;
+            setCameraHandoverBorrow(null);
+            await handleHandover(borrowId, liveProof?.dataUrl);
+          }}
+        />
+      )}
 
       {/* AI Camera Return Modal - Direct and Primary Return Interface */}
       {isCameraModalOpen && returningBorrow && (

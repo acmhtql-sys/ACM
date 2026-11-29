@@ -732,30 +732,45 @@ export const StockAdjustmentModal: React.FC<StockAdjustmentModalProps> = ({
           </div>
 
           {/* Modal Actions */}
-          <div className="flex items-center justify-end space-x-3 border-t border-slate-100 bg-slate-50/50 px-6 py-4">
-            <button
-              type="button"
-              onClick={handleClose}
-              disabled={fsm.isSubmitting}
-              className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-            >
-              Hủy bỏ
-            </button>
-            <button
-              type="submit"
-              disabled={fsm.isSubmitting || fsm.isAmbiguous || fsm.isReconciliationRequired}
-              className="inline-flex items-center space-x-2 rounded-lg bg-yellow-600 px-5 py-2 text-xs font-semibold text-white shadow-md shadow-yellow-500/20 hover:bg-yellow-700 disabled:opacity-50 transition"
-              data-testid="btn-submit-adjustment"
-            >
-              {fsm.isSubmitting ? (
-                <>
-                  <RefreshCw className="h-4 w-4 animate-spin" />
-                  <span>Đang xử lý giao dịch...</span>
-                </>
-              ) : (
-                <span>Xác nhận Điều chỉnh</span>
-              )}
-            </button>
+          <div className="border-t border-slate-100 bg-slate-50/50 px-6 py-4 space-y-3">
+            {clientErrors.length > 0 && (
+              <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-700 flex items-start space-x-2">
+                <AlertCircle className="h-4 w-4 text-red-500 mt-0.5 flex-shrink-0" />
+                <div className="space-y-0.5">
+                  <span className="font-bold">Lỗi không thể gửi phiếu:</span>
+                  <ul className="list-disc pl-4 space-y-0.5">
+                    {clientErrors.map((err, i) => (
+                      <li key={i}>{err}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+            <div className="flex items-center justify-end space-x-3">
+              <button
+                type="button"
+                onClick={handleClose}
+                disabled={fsm.isSubmitting}
+                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="submit"
+                disabled={fsm.isSubmitting || fsm.isAmbiguous || fsm.isReconciliationRequired}
+                className="inline-flex items-center space-x-2 rounded-lg bg-yellow-600 px-5 py-2 text-xs font-semibold text-white shadow-md shadow-yellow-500/20 hover:bg-yellow-700 disabled:opacity-50 transition"
+                data-testid="btn-submit-adjustment"
+              >
+                {fsm.isSubmitting ? (
+                  <>
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                    <span>Đang xử lý giao dịch...</span>
+                  </>
+                ) : (
+                  <span>Xác nhận Điều chỉnh</span>
+                )}
+              </button>
+            </div>
           </div>
         </form>
       </div>

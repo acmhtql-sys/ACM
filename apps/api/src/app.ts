@@ -19,6 +19,7 @@ import { kitsRouter } from './modules/kits/kits.router';
 import { reportsRouter } from './modules/reports/reports.router';
 import { auditLogsRouter } from './modules/audit-logs/audit-logs.router';
 import { notificationsRouter } from './modules/notifications/notifications.router';
+import { disposalRouter } from './modules/disposal/disposal.router';
 import { notificationHub } from './modules/notifications/notifications.hub';
 import { cloudStagingReadOnlyMiddleware, StagingReadOnlyOptions } from './middleware/cloudStagingReadOnly';
 
@@ -79,6 +80,7 @@ export function createApp(options?: { stagingReadOnly?: StagingReadOnlyOptions }
   app.use(`${prefix}/reports`, reportsRouter);
   app.use(`${prefix}/audit-logs`, auditLogsRouter);
   app.use(`${prefix}/notifications`, notificationsRouter);
+  app.use(`${prefix}/disposal`, disposalRouter);
 
   // 404 Catch-all handler
   app.use((req, res) => {

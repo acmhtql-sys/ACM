@@ -7,29 +7,28 @@
  */
 
 export const isLocationWriteEnabled = (): boolean => {
-  // Safe extraction with default fallback to false
-  return import.meta.env.VITE_ENABLE_LOCATION_WRITES === 'true';
+  if (import.meta.env.VITE_STAGING_READ_ONLY === 'true') return false;
+  return import.meta.env.VITE_ENABLE_LOCATION_WRITES !== 'false';
 };
 
 /**
  * Giai đoạn Step 4B.3B (Mock-Verified Stage):
  * Mọi thao tác Ghi (POST) đối với Stock Transactions (IMPORT, EXPORT, TRANSFER, ADJUSTMENT)
- * phải bị vô hiệu hóa mặc định tại runtime trừ khi VITE_ENABLE_STOCK_TRANSACTION_WRITES=true.
+ * Bật mặc định trừ khi ở chế độ STAGING_READ_ONLY hoặc VITE_ENABLE_STOCK_TRANSACTION_WRITES === 'false'.
  */
 export const isStockTransactionWriteEnabled = (): boolean => {
-  // Safe extraction with default fallback to false
-  return import.meta.env.VITE_ENABLE_STOCK_TRANSACTION_WRITES === 'true';
+  if (import.meta.env.VITE_STAGING_READ_ONLY === 'true') return false;
+  return import.meta.env.VITE_ENABLE_STOCK_TRANSACTION_WRITES !== 'false';
 };
 
 /**
  * Giai đoạn Step S2C-3A:
- * Nghiệp vụ Điều chỉnh kho (ADJUSTMENT) có rủi ro cao và chưa hoàn thiện Snapshot V2.
- * Phải có chốt chặn độc lập (Independent Feature Gate), tách biệt khỏi write flag chung.
- * Mặc định luôn bị khóa trừ khi được kích hoạt độc lập qua VITE_ENABLE_STOCK_ADJUSTMENT=true.
+ * Nghiệp vụ Điều chỉnh kho (ADJUSTMENT).
+ * Bật mặc định trừ khi ở chế độ STAGING_READ_ONLY hoặc VITE_ENABLE_STOCK_ADJUSTMENT === 'false'.
  */
 export const isStockAdjustmentEnabled = (): boolean => {
-  // Safe extraction with default fallback to false
-  return import.meta.env.VITE_ENABLE_STOCK_ADJUSTMENT === 'true';
+  if (import.meta.env.VITE_STAGING_READ_ONLY === 'true') return false;
+  return import.meta.env.VITE_ENABLE_STOCK_ADJUSTMENT !== 'false';
 };
 
 /**
