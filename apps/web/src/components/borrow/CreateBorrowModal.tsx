@@ -123,6 +123,7 @@ export const CreateBorrowModal: React.FC<CreateBorrowModalProps> = ({
   const [loadingData, setLoadingData] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [editingRowIndex, setEditingRowIndex] = useState<number | null>(null);
 
   // Camera AI Scanning & Live Proof state
   const [isCameraModalOpen, setIsCameraModalOpen] = useState<boolean>(false);
@@ -219,29 +220,48 @@ export const CreateBorrowModal: React.FC<CreateBorrowModalProps> = ({
 
   if (!isOpen) return null;
 
+  // Find item details
+  const getItemById = (id: string) => catalogItems.find((it) => it.id === id);
+
   // Helpers for item row manipulation
   const handleAddItemRow = () => {
     setItemsList((prev) => [...prev, { itemId: '', quantity: 1 }]);
+    setEditingRowIndex(itemsList.length);
   };
 
   const handleRemoveItemRow = (index: number) => {
     setItemsList((prev) => prev.filter((_, i) => i !== index));
+    if (editingRowIndex === index) {
+      setEditingRowIndex(null);
+    } else if (editingRowIndex !== null && editingRowIndex > index) {
+      setEditingRowIndex(editingRowIndex - 1);
+    }
   };
 
   const handleItemChange = (index: number, itemId: string) => {
     setItemsList((prev) =>
       prev.map((row, i) => (i === index ? { ...row, itemId, quantity: 1 } : row))
     );
+    setEditingRowIndex(null);
   };
 
   const handleQuantityChange = (index: number, qty: number) => {
     setItemsList((prev) =>
-      prev.map((row, i) => (i === index ? { ...row, quantity: Math.max(1, qty) } : row))
+      prev.map((row, i) => {
+        if (i !== index) return row;
+        const item = getItemById(row.itemId);
+        const max = item && item.totalAvailable > 0 ? item.totalAvailable : 9999;
+        const safeQty = Math.max(1, Math.min(qty, max));
+        return { ...row, quantity: safeQty };
+      })
     );
   };
 
-  // Find item details
-  const getItemById = (id: string) => catalogItems.find((it) => it.id === id);
+  const validItems = useMemo(() => itemsList.filter((it) => it.itemId), [itemsList]);
+  const totalQuantity = useMemo(
+    () => validItems.reduce((sum, it) => sum + (it.quantity || 0), 0),
+    [validItems]
+  );
 
   // Form submit
   const handleSubmit = async (e: React.FormEvent) => {
@@ -322,38 +342,43 @@ export const CreateBorrowModal: React.FC<CreateBorrowModalProps> = ({
   return (
     <div
       {...backdropDismiss}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
     >
-      <div className="relative w-full max-w-3xl my-8 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="relative w-full max-w-3xl h-[100dvh] sm:h-auto sm:max-h-[92vh] bg-white sm:rounded-2xl shadow-2xl border-0 sm:border border-slate-200 overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-gradient-to-r from-blue-50 to-indigo-50">
-          <div className="flex items-center space-x-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-md shadow-blue-500/20">
+        <div className="flex items-center justify-between px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-200 bg-gradient-to-r from-blue-50 to-indigo-50 shrink-0">
+          <div className="flex items-center space-x-2.5 sm:space-x-3">
+            <div className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-md shadow-blue-500/20 shrink-0">
               <Package className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-slate-800">Tạo phiếu mượn linh kiện & thiết bị</h3>
-              <p className="text-xs text-slate-500">Đăng ký mượn thiết bị phục vụ học tập, nghiên cứu và dự án</p>
+              <h3 className="text-base sm:text-lg font-bold text-slate-800 leading-tight">
+                Tạo phiếu mượn linh kiện & thiết bị
+              </h3>
+              <p className="text-xs text-slate-500 hidden sm:block">
+                Đăng ký mượn thiết bị phục vụ học tập, nghiên cứu và dự án
+              </p>
             </div>
           </div>
           <button
             onClick={onClose}
             disabled={submitting}
-            className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-white rounded-lg transition-colors"
+            className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-white rounded-lg transition-colors cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Content form */}
-        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-6 flex-1">
-          {/* Error banner */}
-          {errorMessage && (
-            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-start space-x-2.5">
-              <AlertCircle className="h-5 w-5 text-rose-500 shrink-0 mt-0.5" />
-              <div className="flex-1">{errorMessage}</div>
-            </div>
-          )}
+        <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+          <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1 min-h-0">
+            {/* Error banner */}
+            {errorMessage && (
+              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-start space-x-2.5">
+                <AlertCircle className="h-5 w-5 text-rose-500 shrink-0 mt-0.5" />
+                <div className="flex-1">{errorMessage}</div>
+              </div>
+            )}
 
           {/* Section 1: Borrower & Dates */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -542,18 +567,26 @@ export const CreateBorrowModal: React.FC<CreateBorrowModalProps> = ({
 
           {/* Section 2: Items List */}
           <div className="space-y-3 pt-2">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-200 pb-2.5 gap-2">
               <div className="flex items-center space-x-2">
-                <Layers className="h-4 w-4 text-blue-600" />
-                <h4 className="text-sm font-bold text-slate-800 uppercase tracking-wider">
-                  Danh sách linh kiện / thiết bị yêu cầu ({itemsList.length})
+                <Layers className="h-4 w-4 text-blue-600 shrink-0" />
+                <h4 className="text-xs sm:text-sm font-bold text-slate-800 uppercase tracking-wider">
+                  Linh kiện yêu cầu
                 </h4>
+                <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-xs font-bold font-mono">
+                  {validItems.length} loại
+                </span>
+                {totalQuantity > 0 && (
+                  <span className="text-xs text-slate-500 font-medium">
+                    ({totalQuantity} món)
+                  </span>
+                )}
               </div>
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-2 self-end sm:self-auto">
                 <button
                   type="button"
                   onClick={() => setIsCameraModalOpen(true)}
-                  className="inline-flex items-center space-x-1.5 text-xs font-semibold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-lg transition-all shadow-xs cursor-pointer"
+                  className="inline-flex items-center space-x-1.5 text-xs font-semibold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-lg transition-all shadow-2xs cursor-pointer"
                 >
                   <Camera className="h-3.5 w-3.5 text-emerald-600" />
                   <span>Quét Camera AI</span>
@@ -578,21 +611,121 @@ export const CreateBorrowModal: React.FC<CreateBorrowModalProps> = ({
                 Hiện chưa có linh kiện nào khả dụng trong kho để mượn.
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 {itemsList.map((row, index) => {
                   const selectedItem = getItemById(row.itemId);
                   const maxQty = selectedItem ? selectedItem.totalAvailable : 1;
+                  const isEditing = editingRowIndex === index || !selectedItem;
 
+                  if (!isEditing && selectedItem) {
+                    return (
+                      <div
+                        key={index}
+                        className="group p-3 rounded-xl border border-slate-200 bg-white hover:border-blue-300 hover:shadow-xs transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center space-x-3 min-w-0 flex-1">
+                          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700 font-bold text-xs border border-blue-100">
+                            #{index + 1}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center space-x-2 flex-wrap gap-y-0.5">
+                              <span className="font-mono text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+                                {selectedItem.code}
+                              </span>
+                              <span className="text-sm font-semibold text-slate-800 truncate" title={selectedItem.name}>
+                                {selectedItem.name}
+                              </span>
+                            </div>
+                            <div className="flex items-center space-x-2 text-xs text-slate-500 mt-1">
+                              <span>Tồn khả dụng:</span>
+                              <span
+                                className={`font-semibold ${
+                                  selectedItem.totalAvailable > 0 ? 'text-emerald-600' : 'text-rose-600'
+                                }`}
+                              >
+                                {selectedItem.totalAvailable} {selectedItem.unit}
+                              </span>
+                              <span className="text-slate-300">|</span>
+                              <button
+                                type="button"
+                                onClick={() => setEditingRowIndex(index)}
+                                className="text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+                              >
+                                Đổi linh kiện
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Stepper & Actions */}
+                        <div className="flex items-center justify-between sm:justify-end space-x-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                          <div className="flex items-center space-x-2">
+                            <span className="text-xs text-slate-500">SL mượn:</span>
+                            <div className="flex items-center border border-slate-200 rounded-lg bg-slate-50 overflow-hidden shadow-2xs">
+                              <button
+                                type="button"
+                                onClick={() => handleQuantityChange(index, row.quantity - 1)}
+                                disabled={row.quantity <= 1}
+                                className="px-2.5 py-1 text-slate-600 hover:bg-slate-200 disabled:opacity-30 transition-colors font-bold text-xs cursor-pointer"
+                                title="Giảm 1"
+                              >
+                                -
+                              </button>
+                              <input
+                                type="number"
+                                min={1}
+                                max={maxQty}
+                                value={row.quantity}
+                                onChange={(e) => handleQuantityChange(index, parseInt(e.target.value) || 1)}
+                                className="w-12 text-center text-xs font-bold text-slate-800 bg-white border-x border-slate-200 py-1 focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleQuantityChange(index, row.quantity + 1)}
+                                disabled={row.quantity >= maxQty}
+                                className="px-2.5 py-1 text-slate-600 hover:bg-slate-200 disabled:opacity-30 transition-colors font-bold text-xs cursor-pointer"
+                                title="Tăng 1"
+                              >
+                                +
+                              </button>
+                            </div>
+                            <span className="text-xs font-medium text-slate-600">{selectedItem.unit}</span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveItemRow(index)}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                            title="Xóa linh kiện này"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // Editing or new item row
                   return (
                     <div
                       key={index}
-                      className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 transition-colors flex flex-col md:flex-row md:items-center gap-3"
+                      className="p-3.5 rounded-xl border-2 border-blue-200 bg-blue-50/30 transition-colors flex flex-col md:flex-row md:items-center gap-3"
                     >
-                      {/* Item Selector */}
                       <div className="flex-1">
-                        <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                          Linh kiện #{index + 1}
-                        </label>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-[11px] font-semibold text-slate-700">
+                            Linh kiện #{index + 1}
+                          </label>
+                          {selectedItem && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingRowIndex(null)}
+                              className="text-[11px] text-slate-500 hover:text-slate-700 underline"
+                            >
+                              Giữ nguyên
+                            </button>
+                          )}
+                        </div>
                         <select
                           value={row.itemId}
                           onChange={(e) => handleItemChange(index, e.target.value)}
@@ -613,53 +746,37 @@ export const CreateBorrowModal: React.FC<CreateBorrowModalProps> = ({
                         </select>
                       </div>
 
-                      {/* Stock availability indicator */}
-                      {selectedItem && (
-                        <div className="w-full md:w-36 text-xs text-slate-600 bg-white p-2 rounded-lg border border-slate-200">
-                          <span className="text-[11px] text-slate-400 block">Tồn kho khả dụng:</span>
-                          <span
-                            className={`font-semibold ${
-                              selectedItem.totalAvailable > 0
-                                ? 'text-emerald-600'
-                                : 'text-rose-600'
-                            }`}
-                          >
-                            {selectedItem.totalAvailable} {selectedItem.unit}
-                          </span>
+                      <div className="flex items-center justify-between md:justify-end gap-3">
+                        <div className="w-28">
+                          <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                            Số lượng
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={maxQty}
+                            value={row.quantity}
+                            onChange={(e) =>
+                              handleQuantityChange(index, parseInt(e.target.value) || 1)
+                            }
+                            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-800 shadow-sm focus:border-blue-500 focus:outline-none"
+                            required
+                          />
                         </div>
-                      )}
 
-                      {/* Quantity input */}
-                      <div className="w-full md:w-32">
-                        <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                          Số lượng mượn
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={maxQty}
-                          value={row.quantity}
-                          onChange={(e) =>
-                            handleQuantityChange(index, parseInt(e.target.value) || 1)
-                          }
-                          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-blue-500 focus:outline-none"
-                          required
-                        />
+                        {itemsList.length > 1 && (
+                          <div className="self-end pb-1">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItemRow(index)}
+                              className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                              title="Xóa dòng này"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        )}
                       </div>
-
-                      {/* Remove row button */}
-                      {itemsList.length > 1 && (
-                        <div className="self-end md:self-center pt-2 md:pt-4">
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveItemRow(index)}
-                            className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                            title="Xóa linh kiện này"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      )}
                     </div>
                   );
                 })}
@@ -707,45 +824,62 @@ export const CreateBorrowModal: React.FC<CreateBorrowModalProps> = ({
               </p>
             </div>
           )}
+        </div>
 
-          {/* Footer error notice if scrolled down */}
+        {/* Sticky Solid Bottom Action Bar */}
+        <div
+          className="shrink-0 bg-white border-t border-slate-200 px-4 py-3 sm:px-6 sm:py-3.5 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] z-20"
+          style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 12px)' }}
+        >
           {errorMessage && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm flex items-start space-x-2.5">
-              <AlertCircle className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
-              <div className="flex-1 font-medium">{errorMessage}</div>
+            <div className="mb-2.5 p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center space-x-2">
+              <AlertCircle className="h-4 w-4 text-rose-500 shrink-0" />
+              <span className="font-medium truncate">{errorMessage}</span>
             </div>
           )}
-
-          {/* Footer buttons */}
-          <div className="flex items-center justify-end space-x-3 pt-4 border-t border-slate-200">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={submitting}
-              className="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-            >
-              Hủy bỏ
-            </button>
-            <button
-              type="submit"
-              disabled={submitting || loadingData}
-              className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-blue-600 text-sm font-semibold text-white shadow-lg shadow-blue-500/25 hover:bg-blue-700 transition-colors disabled:opacity-50"
-            >
-              {submitting ? (
-                <>
-                  <div className="h-4 w-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>Đang tạo phiếu...</span>
-                </>
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-xs text-slate-500 hidden sm:block">
+              {validItems.length > 0 ? (
+                <span>
+                  Đang chọn: <strong className="text-slate-800">{validItems.length} loại</strong> ({totalQuantity} món)
+                </span>
               ) : (
-                <>
-                  <CheckCircle2 className="h-4 w-4" />
-                  <span>Xác nhận tạo phiếu mượn</span>
-                </>
+                <span>Chưa chọn linh kiện</span>
               )}
-            </button>
+            </div>
+            <div className="flex items-center space-x-2 sm:space-x-3 w-full sm:w-auto justify-end">
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={submitting}
+                className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="submit"
+                disabled={submitting || loadingData || validItems.length === 0}
+                className="flex-2 sm:flex-initial inline-flex items-center justify-center space-x-2 px-5 py-2.5 rounded-xl bg-blue-600 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-blue-500/25 hover:bg-blue-700 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {submitting ? (
+                  <>
+                    <div className="h-4 w-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <span>Đang tạo phiếu...</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="h-4 w-4" />
+                    <span>
+                      Xác nhận tạo phiếu ({validItems.length > 0 ? `${validItems.length} loại · ${totalQuantity} món` : 'Trống'})
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
-        </form>
-      </div>
+        </div>
+      </form>
+    </div>
 
       {/* Camera Borrow Scanner Modal */}
       {isCameraModalOpen && (
