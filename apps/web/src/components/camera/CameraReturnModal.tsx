@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Camera,
   CameraOff,
@@ -1308,10 +1309,12 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
 
   if (!isOpen) return null;
 
-  return (
+  if (!isOpen || typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       {...backdropDismiss}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-0 sm:p-3 md:p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/85 p-0 sm:p-3 md:p-4 backdrop-blur-md"
     >
       <div className="flex h-[100dvh] sm:h-[94vh] w-full max-w-5xl flex-col sm:rounded-2xl bg-white shadow-2xl border-0 sm:border border-slate-200 overflow-hidden">
         {/* Header */}
@@ -2167,11 +2170,14 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
             )}
 
             {/* Footer Buttons */}
-            <div className="mt-4 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 border-t border-slate-200 pt-3 sticky bottom-0 bg-white/95 backdrop-blur-sm z-10">
+            <div
+              className="mt-4 flex items-center justify-between gap-2.5 border-t border-slate-200 pt-3 sticky bottom-0 bg-white z-10"
+              style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 8px)' }}
+            >
               <button
                 type="button"
                 onClick={handleModalClose}
-                className="w-full sm:w-auto rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer text-center active:scale-95 transition"
+                className="w-1/3 sm:w-auto rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 cursor-pointer text-center active:scale-95 transition"
               >
                 Hủy bỏ
               </button>
@@ -2184,7 +2190,7 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
                   Boolean(rejectedReturn && rejectedReturn.borrowId === borrowRecord.id) ||
                   !Object.values(stagedItems).some((item) => item.quantity > 0)
                 }
-                className="w-full sm:w-auto inline-flex items-center justify-center space-x-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs sm:text-sm font-bold text-white shadow-md hover:bg-emerald-500 disabled:opacity-50 cursor-pointer active:scale-95 transition"
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center space-x-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs sm:text-sm font-bold text-white shadow-md hover:bg-emerald-500 disabled:opacity-50 cursor-pointer active:scale-95 transition"
               >
                 <span>{actionLoading ? 'Đang xử lý...' : 'Xác nhận hoàn trả'}</span>
                 <CornerDownLeft className="h-4 w-4" />
@@ -2193,6 +2199,7 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
