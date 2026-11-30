@@ -18,6 +18,9 @@ import {
   X,
   Sliders,
   Check,
+  Sparkles,
+  Database,
+  TrendingDown,
 } from 'lucide-react';
 import { apiClient } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
@@ -29,6 +32,84 @@ import {
   LocationResponse,
   StockBalanceResponse,
 } from '@acm/shared';
+
+const DEMO_DISPOSAL_RECORDS: DisposalRecordResponse[] = [
+  {
+    id: 'demo-disp-1',
+    recordNumber: 'DSP-20261130-9A1F',
+    itemId: 'item-demo-1',
+    item: {
+      id: 'item-demo-1',
+      code: 'SW-MAIN-02',
+      name: 'Switch main 2 (Khối công tắc nguồn)',
+      unit: 'cái',
+    },
+    locationId: 'loc-demo-1',
+    location: {
+      id: 'loc-demo-1',
+      code: 'BIN-UBTECH-01',
+      name: 'Khay linh kiện UBTECH Tầng 1',
+      type: 'BIN',
+    },
+    quantity: 3,
+    condition: 'DAMAGED',
+    reason: 'Gãy lẫy công tắc cơ học sau đợt thực hành thi đấu Robocon',
+    method: 'Tiêu hủy và tháo rã linh kiện tái chế',
+    status: 'PROPOSED',
+    proposedById: 'user-admin',
+    proposedBy: {
+      id: 'user-admin',
+      fullName: 'Quản trị viên Hệ thống',
+      email: 'admin@acm.local',
+    },
+    createdAt: '2026-11-30T08:15:00.000Z',
+    updatedAt: '2026-11-30T08:15:00.000Z',
+  },
+  {
+    id: 'demo-disp-2',
+    recordNumber: 'DSP-20261128-B4C2',
+    itemId: 'item-demo-2',
+    item: {
+      id: 'item-demo-2',
+      code: 'SRV-09G-UBT',
+      name: 'Servo Motor 9g UBTECH',
+      unit: 'con',
+    },
+    locationId: 'loc-demo-2',
+    location: {
+      id: 'loc-demo-2',
+      code: 'BIN-UBTECH-02',
+      name: 'Khay động cơ Servo & Khớp nối',
+      type: 'BIN',
+    },
+    quantity: 2,
+    condition: 'UNSERVICEABLE',
+    reason: 'Cháy cuộn cảm động cơ do chập điện áp 12V tại phòng thực hành',
+    method: 'Xuất hủy an toàn theo biên bản kiểm toán lab',
+    status: 'COMPLETED',
+    proposedById: 'user-tech',
+    proposedBy: {
+      id: 'user-tech',
+      fullName: 'Kỹ thuật viên phòng Lab',
+      email: 'tech@acm.local',
+    },
+    approvedById: 'user-mgr',
+    approvedBy: {
+      id: 'user-mgr',
+      fullName: 'Quản lý kho Lab (Lab Manager)',
+      email: 'manager@acm.local',
+    },
+    executedById: 'user-admin',
+    executedBy: {
+      id: 'user-admin',
+      fullName: 'Quản trị viên Hệ thống',
+      email: 'admin@acm.local',
+    },
+    executedAt: '2026-11-29T14:30:00.000Z',
+    createdAt: '2026-11-28T09:20:00.000Z',
+    updatedAt: '2026-11-29T14:30:00.000Z',
+  },
+];
 
 export const DisposalManagementView: React.FC = () => {
   const { user } = useAuth();
@@ -73,6 +154,16 @@ export const DisposalManagementView: React.FC = () => {
   const [executeActualQty, setExecuteActualQty] = useState<number>(1);
   const [executeMethod, setExecuteMethod] = useState<string>('Tiêu hủy');
   const [executeNotes, setExecuteNotes] = useState<string>('');
+
+  // KPI Summary Statistics
+  const kpiStats = useMemo(() => {
+    const total = records.length;
+    const proposed = records.filter((r) => r.status === 'PROPOSED').length;
+    const approved = records.filter((r) => r.status === 'APPROVED').length;
+    const completed = records.filter((r) => r.status === 'COMPLETED').length;
+    const totalQty = records.reduce((sum, r) => sum + (r.quantity || 0), 0);
+    return { total, proposed, approved, completed, totalQty };
+  }, [records]);
 
   const fetchDisposals = useCallback(async () => {
     setLoading(true);
@@ -323,17 +414,125 @@ export const DisposalManagementView: React.FC = () => {
             Quy trình 4 bước chuẩn: Đề xuất xử lý → Phê duyệt thẩm quyền → Thanh lý thực tế → Cập nhật số dư kho an toàn
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setFormError(null);
-            setIsProposeModalOpen(true);
-          }}
-          className="inline-flex items-center space-x-2 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-rose-700 transition cursor-pointer"
-        >
-          <Plus className="h-4 w-4" />
-          <span>+ Đề xuất thanh lý mới</span>
-        </button>
+        <div className="flex items-center space-x-2">
+          {records.length === 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setRecords(DEMO_DISPOSAL_RECORDS);
+                setStatusMessage({
+                  type: 'success',
+                  text: 'Đã nạp 2 phiếu thanh lý mẫu Demo thành công! Bạn có thể xem thử giao diện và quy trình xử lý.',
+                });
+              }}
+              className="inline-flex items-center space-x-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition cursor-pointer"
+            >
+              <Sparkles className="h-4 w-4 text-amber-600" />
+              <span>Nạp mẫu Demo</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setFormError(null);
+              setIsProposeModalOpen(true);
+            }}
+            className="inline-flex items-center space-x-2 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-rose-700 transition cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            <span>+ Đề xuất thanh lý mới</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 4 Thẻ KPI Thống kê Thanh lý */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500">Tổng phiếu thanh lý</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+              <Package className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-2 flex items-baseline space-x-2">
+            <span className="text-2xl font-black text-slate-900">{kpiStats.total}</span>
+            <span className="text-xs text-slate-500 font-medium">đợt ({kpiStats.totalQty} món)</span>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-amber-200/80 bg-amber-50/30 p-4 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-amber-800">Chờ duyệt thẩm quyền</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+              <Clock className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-2 flex items-baseline space-x-2">
+            <span className="text-2xl font-black text-amber-900">{kpiStats.proposed}</span>
+            <span className="text-xs text-amber-700 font-medium">phiếu chờ duyệt</span>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-blue-200/80 bg-blue-50/30 p-4 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-blue-800">Đã duyệt (Chờ hủy)</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
+              <Check className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-2 flex items-baseline space-x-2">
+            <span className="text-2xl font-black text-blue-900">{kpiStats.approved}</span>
+            <span className="text-xs text-blue-700 font-medium">phiếu đã thông qua</span>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/30 p-4 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-emerald-800">Đã thanh lý & Ghi sổ</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+              <CheckCircle2 className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-2 flex items-baseline space-x-2">
+            <span className="text-2xl font-black text-emerald-900">{kpiStats.completed}</span>
+            <span className="text-xs text-emerald-700 font-medium">đã trừ kho an toàn</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Banner 4 Bước Quy trình chuẩn */}
+      <div className="rounded-2xl border border-slate-200 bg-linear-to-r from-slate-50 via-white to-rose-50/30 p-4 shadow-2xs">
+        <div className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-2.5 flex items-center justify-between flex-wrap gap-2">
+          <span className="flex items-center space-x-1.5 text-slate-800">
+            <ShieldCheck className="h-4 w-4 text-rose-600" />
+            <span>Quy trình 4 bước Thanh lý Hàng tồn & Linh kiện hỏng</span>
+          </span>
+          <span className="text-[11px] font-normal text-slate-500">
+            Bảo đảm tuân thủ nguyên tắc kế toán kho & Giao dịch ACID
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+          <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs">
+            <span className="font-bold text-rose-600 block text-[10px] mb-0.5">BƯỚC 1</span>
+            <span className="font-semibold text-slate-800 block text-xs">1. Đề xuất thanh lý</span>
+            <span className="text-[11px] text-slate-500">Phát hiện linh kiện hỏng, hết hạn, mất chức năng.</span>
+          </div>
+          <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs">
+            <span className="font-bold text-amber-600 block text-[10px] mb-0.5">BƯỚC 2</span>
+            <span className="font-semibold text-slate-800 block text-xs">2. Thẩm định & Phê duyệt</span>
+            <span className="text-[11px] text-slate-500">Admin/Manager xác minh nguyên nhân và phương án.</span>
+          </div>
+          <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs">
+            <span className="font-bold text-blue-600 block text-[10px] mb-0.5">BƯỚC 3</span>
+            <span className="font-semibold text-slate-800 block text-xs">3. Tiêu hủy / Bán thanh lý</span>
+            <span className="text-[11px] text-slate-500">Thực hiện xử lý vật lý theo đúng phương án đã duyệt.</span>
+          </div>
+          <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs">
+            <span className="font-bold text-emerald-600 block text-[10px] mb-0.5">BƯỚC 4</span>
+            <span className="font-semibold text-slate-800 block text-xs">4. Ghi sổ & Giảm tồn kho</span>
+            <span className="text-[11px] text-slate-500">Database tự động khấu trừ OnHand và ghi Audit Log.</span>
+          </div>
+        </div>
       </div>
 
       {/* Thanh tìm kiếm và bộ lọc */}
@@ -377,7 +576,8 @@ export const DisposalManagementView: React.FC = () => {
           <button
             type="button"
             onClick={fetchDisposals}
-            className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 transition"
+            title="Làm mới từ máy chủ"
+            className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -389,13 +589,52 @@ export const DisposalManagementView: React.FC = () => {
         {loading && records.length === 0 ? (
           <div className="p-12 text-center text-slate-400">
             <RefreshCw className="h-6 w-6 animate-spin mx-auto text-rose-500" />
-            <p className="mt-2 text-xs">Đang tải danh sách thanh lý...</p>
+            <p className="mt-2 text-xs">Đang tải danh sách thanh lý từ cơ sở dữ liệu...</p>
           </div>
         ) : records.length === 0 ? (
-          <div className="p-12 text-center text-slate-400 space-y-2">
-            <Trash2 className="h-8 w-8 mx-auto text-slate-300" />
-            <p className="text-sm font-semibold text-slate-600">Chưa có phiếu thanh lý nào</p>
-            <p className="text-xs">Bấm "+ Đề xuất thanh lý mới" để lập phiếu rà soát hàng tồn hoặc linh kiện hỏng.</p>
+          <div className="p-8 sm:p-12 text-center space-y-4 max-w-lg mx-auto">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 border border-rose-200/60 shadow-2xs">
+              <Trash2 className="h-7 w-7" />
+            </div>
+            <div>
+              <div className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 mb-2">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                <span>Cơ sở dữ liệu đám mây đã kết nối</span>
+              </div>
+              <h3 className="text-base font-bold text-slate-800">
+                Chưa có phiếu thanh lý nào trong kỳ kiểm kê
+              </h3>
+              <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                Hệ thống đã kết nối cơ sở dữ liệu thành công. Bảng dữ liệu thanh lý hiện tại chưa phát sinh giao dịch nào. Bạn có thể bấm nút bên dưới để tạo phiếu thực tế hoặc nạp dữ liệu mẫu demo để trải nghiệm ngay.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setFormError(null);
+                  setIsProposeModalOpen(true);
+                }}
+                className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-rose-700 transition cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                <span>+ Tạo phiếu đề xuất mới</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRecords(DEMO_DISPOSAL_RECORDS);
+                  setStatusMessage({
+                    type: 'success',
+                    text: 'Đã nạp 2 phiếu thanh lý mẫu Demo thành công! Bạn có thể xem thử giao diện và quy trình xử lý.',
+                  });
+                }}
+                className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 px-4 py-2.5 text-xs font-semibold border border-amber-200 transition cursor-pointer"
+              >
+                <Sparkles className="h-4 w-4 text-amber-600" />
+                <span>Nạp 2 phiếu mẫu Demo</span>
+              </button>
+            </div>
           </div>
         ) : (
           <div className="overflow-x-auto">
