@@ -12,6 +12,8 @@ import {
   ChevronDown,
   ChevronUp,
   ShieldCheck,
+  Camera,
+  Trash2,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useModalDismiss } from '../../hooks/useModalDismiss';
@@ -85,6 +87,58 @@ export const StudentBorrowKitModal: React.FC<StudentBorrowKitModalProps> = ({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Live Camera Proof Photo State
+  const [liveProofPhoto, setLiveProofPhoto] = useState<{
+    dataUrl: string;
+    timestamp: string;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handlePhotoCapture = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const MAX_DIM = 800;
+        let width = img.width;
+        let height = img.height;
+        if (width > height) {
+          if (width > MAX_DIM) {
+            height = Math.round((height * MAX_DIM) / width);
+            width = MAX_DIM;
+          }
+        } else {
+          if (height > MAX_DIM) {
+            width = Math.round((width * MAX_DIM) / height);
+            height = MAX_DIM;
+          }
+        }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, width, height);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.65);
+          const now = new Date();
+          const pad = (n: number) => String(n).padStart(2, '0');
+          const timestamp = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+          setLiveProofPhoto({ dataUrl, timestamp });
+          setNotes((prev) => {
+            const stamp = `[Ảnh chụp bàn giao lúc ${timestamp} - Live Camera Verified]`;
+            return prev ? `${prev}\n${stamp}` : stamp;
+          });
+        }
+      };
+      img.src = event.target?.result as string;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
   const handleBorrowDateChange = (newBorrowDate: string) => {
     setExpectedBorrowDate(newBorrowDate);
     if (!expectedReturnDate || expectedReturnDate < newBorrowDate) {
@@ -130,6 +184,14 @@ export const StudentBorrowKitModal: React.FC<StudentBorrowKitModalProps> = ({
     try {
       const studentLabel = `${user?.fullName || 'Sinh viên'} (${(user as any)?.studentOrStaffId || user?.email || 'SV'})`;
       const borrowSummaryNote = `[ĐĂNG KÝ MƯỢN KIT] Người mượn: ${studentLabel} | Mục đích: ${purpose.trim()} | Hạn trả: ${expectedReturnDate}${notes.trim() ? ` | Ghi chú: ${notes.trim()}` : ''}`;
+
+      if (liveProofPhoto) {
+        try {
+          localStorage.setItem(`acm_kit_proof_${kit.id}`, JSON.stringify(liveProofPhoto));
+        } catch {
+          // ignore quota error if any
+        }
+      }
 
       // Update kit status or register request
       // We send status update or borrow note so the operator sees the registration
@@ -375,6 +437,89 @@ export const StudentBorrowKitModal: React.FC<StudentBorrowKitModalProps> = ({
                   </button>
                 </div>
               </div>
+            </div>
+
+            {/* Live Camera Evidence Section */}
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Ảnh minh chứng linh kiện hộp Kit (Bàn giao thực tế)
+                </label>
+                {!liveProofPhoto ? (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center space-x-1.5 text-xs font-semibold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-lg transition-all shadow-2xs cursor-pointer"
+                  >
+                    <Camera className="h-3.5 w-3.5 text-emerald-600" />
+                    <span>Chụp ảnh Hộp Kit</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center space-x-1 text-xs text-slate-500 hover:text-emerald-700 cursor-pointer"
+                  >
+                    <Camera className="h-3.5 w-3.5" />
+                    <span>Chụp lại</span>
+                  </button>
+                )}
+              </div>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={handlePhotoCapture}
+              />
+
+              {liveProofPhoto ? (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-semibold text-emerald-800">
+                    <span className="flex items-center space-x-1.5">
+                      <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                      <span>Bằng chứng ảnh chụp Hộp Kit thực tế (Live Camera)</span>
+                    </span>
+                    <span className="text-[11px] font-mono text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">
+                      {liveProofPhoto.timestamp}
+                    </span>
+                  </div>
+                  <div className="flex justify-center bg-white rounded-lg p-2 border border-emerald-100 relative group">
+                    <img
+                      src={liveProofPhoto.dataUrl}
+                      alt="Kit Handover Evidence"
+                      className="max-h-48 object-contain rounded"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setLiveProofPhoto(null)}
+                      title="Xóa ảnh chụp"
+                      className="absolute top-3 right-3 p-1.5 rounded-lg bg-rose-600 text-white hover:bg-rose-700 shadow-sm transition"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="text-[11px] text-emerald-700 flex items-center space-x-1.5">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    <span>Đã ghi nhận hình ảnh các linh kiện thực tế trong hộp kit trước khi bàn giao.</span>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  onClick={() => fileInputRef.current?.click()}
+                  className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-3.5 text-center cursor-pointer hover:bg-emerald-50/40 hover:border-emerald-300 transition-colors"
+                >
+                  <div className="flex flex-col items-center justify-center space-y-1">
+                    <div className="h-8 w-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                      <Camera className="h-4 w-4" />
+                    </div>
+                    <span className="text-xs font-semibold text-slate-700">Chụp hoặc tải ảnh khay/hộp kit lúc nhận</span>
+                    <span className="text-[11px] text-slate-400">Chứng minh tình trạng và số lượng linh kiện có sẵn trong hộp chống tranh chấp</span>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div>

@@ -15,6 +15,9 @@ import {
   Camera,
   CheckCircle,
   FileText,
+  ChevronDown,
+  ChevronUp,
+  Package,
 } from 'lucide-react';
 import { isCameraReturnEnabled } from '../config/features';
 import { CameraReturnModal } from '../components/camera/CameraReturnModal';
@@ -97,6 +100,9 @@ export const BorrowReturnPage: React.FC = () => {
 
   // Create borrow modal state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
+
+  // Expanded borrow request row details state
+  const [expandedBorrowId, setExpandedBorrowId] = useState<string | null>(null);
 
   // Return dialog state
   const [returningBorrow, setReturningBorrow] = useState<BorrowRecord | null>(null);
@@ -864,9 +870,22 @@ export const BorrowReturnPage: React.FC = () => {
                   const activeKey = pendingForThis?.key || guardForThis?.key;
 
                   return (
-                    <tr key={b.id} className="hover:bg-slate-50/50">
+                    <React.Fragment key={b.id}>
+                      <tr className="hover:bg-slate-50/50">
                       <td className="py-3 px-4 font-mono font-semibold text-blue-600">
-                        {b.requestNumber}
+                        <button
+                          type="button"
+                          onClick={() => setExpandedBorrowId((prev) => (prev === b.id ? null : b.id))}
+                          className="inline-flex items-center space-x-1.5 hover:text-blue-800 hover:underline cursor-pointer group text-left"
+                          title="Bấm để xem danh sách linh kiện chi tiết trong phiếu mượn"
+                        >
+                          <span>{b.requestNumber}</span>
+                          {expandedBorrowId === b.id ? (
+                            <ChevronUp className="h-3.5 w-3.5 text-blue-500" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5 text-slate-400 group-hover:text-blue-500" />
+                          )}
+                        </button>
                       </td>
                       <td className="py-3 px-4">
                         <div className="font-medium text-slate-900">
@@ -1011,6 +1030,60 @@ export const BorrowReturnPage: React.FC = () => {
                         )}
                       </td>
                     </tr>
+                    {expandedBorrowId === b.id && (
+                      <tr className="bg-blue-50/40 border-b border-slate-200">
+                        <td colSpan={7} className="p-3.5">
+                          <div className="rounded-xl border border-blue-200 bg-white p-3.5 shadow-2xs space-y-2.5">
+                            <div className="text-xs font-bold text-slate-800 flex items-center justify-between border-b border-slate-100 pb-2">
+                              <span className="flex items-center space-x-1.5 text-blue-700">
+                                <Package className="h-4 w-4" />
+                                <span>Chi tiết các linh kiện yêu cầu trong phiếu {b.requestNumber}</span>
+                              </span>
+                              {b.purpose && (
+                                <span className="text-[11px] font-normal text-slate-500">
+                                  Mục đích: <span className="font-medium text-slate-700">{b.purpose}</span>
+                                </span>
+                              )}
+                            </div>
+                            {b.details && b.details.length > 0 ? (
+                              <div className="overflow-x-auto rounded-lg border border-slate-100">
+                                <table className="w-full text-left text-xs">
+                                  <thead className="bg-slate-50 text-slate-500 text-[11px] font-semibold border-b border-slate-100">
+                                    <tr>
+                                      <th className="py-2 px-3">Mã SKU</th>
+                                      <th className="py-2 px-3">Tên linh kiện / Thiết bị</th>
+                                      <th className="py-2 px-3 text-center">Số lượng yêu cầu</th>
+                                      <th className="py-2 px-3 text-center">ĐVT</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100">
+                                    {b.details.map((d) => (
+                                      <tr key={d.id} className="text-slate-700 hover:bg-slate-50/50">
+                                        <td className="py-2 px-3 font-mono font-semibold text-blue-600">
+                                          {d.item?.code || d.itemId}
+                                        </td>
+                                        <td className="py-2 px-3 font-medium text-slate-800">
+                                          {d.item?.name || 'Linh kiện'}
+                                        </td>
+                                        <td className="py-2 px-3 text-center font-bold text-slate-900">
+                                          {d.quantity}
+                                        </td>
+                                        <td className="py-2 px-3 text-center text-slate-500">
+                                          {d.item?.unit || 'cái'}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            ) : (
+                              <p className="text-xs text-slate-400 italic py-1">Không có thông tin chi tiết linh kiện trong phiếu này.</p>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                    </React.Fragment>
                   );
                 })
               )}
@@ -1089,6 +1162,39 @@ export const BorrowReturnPage: React.FC = () => {
                         {b.itemCount} loại linh kiện
                       </span>
                     </div>
+                  </div>
+
+                  {/* Expandable Component List on Mobile */}
+                  <div className="pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedBorrowId((prev) => (prev === b.id ? null : b.id))}
+                      className="inline-flex items-center space-x-1 text-xs font-semibold text-blue-600 hover:text-blue-800 cursor-pointer"
+                    >
+                      <Package className="h-3.5 w-3.5" />
+                      <span>{expandedBorrowId === b.id ? 'Ẩn bớt linh kiện' : `Xem chi tiết ${b.itemCount} loại linh kiện`}</span>
+                      {expandedBorrowId === b.id ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                    </button>
+                    {expandedBorrowId === b.id && (
+                      <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2 space-y-1.5">
+                        {b.details && b.details.length > 0 ? (
+                          b.details.map((d) => (
+                            <div key={d.id} className="flex items-center justify-between text-xs bg-white p-2 rounded border border-slate-100">
+                              <div>
+                                <span className="font-semibold text-slate-800">{d.item?.name || 'Linh kiện'}</span>
+                                <span className="block font-mono text-[10px] text-blue-600">{d.item?.code || d.itemId}</span>
+                              </div>
+                              <div className="text-right">
+                                <span className="font-bold text-slate-900">{d.quantity}</span>
+                                <span className="text-[11px] text-slate-400 ml-1">{d.item?.unit || 'món'}</span>
+                              </div>
+                            </div>
+                          ))
+                        ) : (
+                          <p className="text-[11px] text-slate-400 italic">Không có chi tiết linh kiện.</p>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Actions */}
