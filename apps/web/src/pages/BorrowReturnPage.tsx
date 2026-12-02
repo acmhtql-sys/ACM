@@ -455,7 +455,7 @@ export const BorrowReturnPage: React.FC = () => {
       const status = err.response?.status;
       const data = err.response?.data;
 
-      if ((status === 400 || status === 422) && data?.success === false) {
+      if ((status === 400 || status === 422 || status === 409) && data?.success === false) {
         // Structured definitive API rejection before state change
         const rejectionMsg = data.message || 'Yêu cầu bị từ chối';
         setRejectedReturn({
@@ -470,9 +470,10 @@ export const BorrowReturnPage: React.FC = () => {
       } else {
         // Lost response, timeout, network error, or 5xx: keep guard and pending record intact
         syncStorageIntents();
+        const serverDetail = data?.message ? ` (${data.message})` : status ? ` (HTTP ${status})` : '';
         setStatusMessage({
           type: 'error',
-          text: 'Mất kết nối hoặc phản hồi không rõ ràng từ máy chủ. Khóa Idempotency đã được lưu để bảo vệ số dư kho. Vui lòng đối soát trước khi thao tác tiếp.',
+          text: `Mất kết nối hoặc phản hồi không rõ ràng từ máy chủ${serverDetail}. Khóa Idempotency đã được lưu để bảo vệ số dư kho. Vui lòng đối soát trước khi thao tác tiếp.`,
         });
       }
     } finally {

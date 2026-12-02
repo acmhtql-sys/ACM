@@ -221,14 +221,29 @@ function assertLegacyReturnWriteAllowed(
  * Do not retry the entire operation implicitly: the caller can submit again
  * after re-reading current stock and request state.
  */
+let cachedHasEvidenceRegistry: boolean | null = null;
+async function hasSystemEvidenceRegistry(): Promise<boolean> {
+  if (cachedHasEvidenceRegistry !== null) return cachedHasEvidenceRegistry;
+  if (typeof (prisma as any).$queryRaw !== 'function') return false;
+  try {
+    const rows = await (prisma as any).$queryRaw<Array<{ reg: string | null }>>`
+      SELECT to_regclass('public.system_evidence_registry')::text AS reg
+    `;
+    cachedHasEvidenceRegistry = Boolean(Array.isArray(rows) && rows[0]?.reg);
+    return cachedHasEvidenceRegistry;
+  } catch {
+    return false;
+  }
+}
+
 async function runBorrowTransaction<T>(
   fn: (tx: Prisma.TransactionClient) => Promise<T>
 ): Promise<T> {
   try {
     return await prisma.$transaction(fn, {
       isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-      maxWait: 10_000,
-      timeout: 15_000,
+      maxWait: 15_000,
+      timeout: 45_000,
     });
   } catch (error: unknown) {
     // Prisma usually surfaces Serializable conflicts as P2034, but a
@@ -1017,8 +1032,8 @@ export class BorrowService {
         },
       });
 
-      // Đăng ký đồng bộ vào system_evidence_registry (P1.5)
-      try {
+      // Đăng ký đồng bộ vào system_evidence_registry (P1.5) - chỉ thực thi nếu bảng tồn tại để tránh abort transaction PostgreSQL (25P02)
+      if (await hasSystemEvidenceRegistry()) {
         await (tx as any).$executeRaw`
           INSERT INTO "system_evidence_registry" (
             "normalized_ref", "original_ref", "source_type", "source_id", "created_at"
@@ -1030,8 +1045,6 @@ export class BorrowService {
             NOW()
           )
         `;
-      } catch {
-        // Fallback an toàn nếu chưa migrate bảng
       }
 
       // Process each return item

@@ -318,8 +318,19 @@ export class Stage4CReturnWriterService {
         );
       }
 
-      // 7d. Kiểm tra trong system_evidence_registry nếu bảng tồn tại
-      try {
+      // 7d. Kiểm tra trong system_evidence_registry nếu bảng tồn tại (kiểm tra ngoài tx để tránh abort 25P02)
+      const hasEvidenceReg = await (async () => {
+        if (typeof (this.prisma as any).$queryRaw !== 'function') return false;
+        try {
+          const r = await (this.prisma as any).$queryRaw<Array<{ reg: string | null }>>`
+            SELECT to_regclass('public.system_evidence_registry')::text AS reg
+          `;
+          return Boolean(Array.isArray(r) && r[0]?.reg);
+        } catch {
+          return false;
+        }
+      })();
+      if (hasEvidenceReg) {
         const existingRegistry = await tx.$queryRaw<Array<{ normalized_ref: string }>>`
           SELECT "normalized_ref" FROM "system_evidence_registry"
           WHERE "normalized_ref" = LOWER(${input.physicalEvidenceRef})
@@ -331,8 +342,6 @@ export class Stage4CReturnWriterService {
             409
           );
         }
-      } catch (err: any) {
-        if (err instanceof AppError) throw err;
       }
 
       // 8. Kiểm tra xem phiếu mượn có tồn tại và đang ở trạng thái hợp lệ để trả không
@@ -386,7 +395,7 @@ export class Stage4CReturnWriterService {
       `;
 
       // 11. Đăng ký chứng từ vào system_evidence_registry toàn hệ thống (P1.5)
-      try {
+      if (hasEvidenceReg) {
         await tx.$executeRaw`
           INSERT INTO "system_evidence_registry" (
             "normalized_ref", "original_ref", "source_type", "source_id", "created_at"
@@ -398,8 +407,6 @@ export class Stage4CReturnWriterService {
             NOW()
           )
         `;
-      } catch {
-        // Fallback an toàn nếu chưa migrate bảng
       }
 
       return {
@@ -881,7 +888,18 @@ export class Stage4CReturnWriterService {
       }
 
       // Đăng ký returnNumber vào registry toàn hệ thống (P1.5)
-      try {
+      const hasEvidenceRegCommit = await (async () => {
+        if (typeof (this.prisma as any).$queryRaw !== 'function') return false;
+        try {
+          const r = await (this.prisma as any).$queryRaw<Array<{ reg: string | null }>>`
+            SELECT to_regclass('public.system_evidence_registry')::text AS reg
+          `;
+          return Boolean(Array.isArray(r) && r[0]?.reg);
+        } catch {
+          return false;
+        }
+      })();
+      if (hasEvidenceRegCommit) {
         await tx.$executeRaw`
           INSERT INTO "system_evidence_registry" (
             "normalized_ref", "original_ref", "source_type", "source_id", "created_at"
@@ -893,8 +911,6 @@ export class Stage4CReturnWriterService {
             NOW()
           )
         `;
-      } catch {
-        // Fallback an toàn
       }
 
       // 14. Tạo bản ghi ReturnTransaction
