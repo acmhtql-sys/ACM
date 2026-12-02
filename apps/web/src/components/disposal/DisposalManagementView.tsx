@@ -83,11 +83,12 @@ export const DisposalManagementView: React.FC = () => {
 
   // KPI Summary Statistics
   const kpiStats = useMemo(() => {
-    const total = records.length;
-    const proposed = records.filter((r) => r.status === 'PROPOSED').length;
-    const approved = records.filter((r) => r.status === 'APPROVED').length;
-    const completed = records.filter((r) => r.status === 'COMPLETED').length;
-    const totalQty = records.reduce((sum, r) => sum + (r.quantity || 0), 0);
+    const safeRecords = Array.isArray(records) ? records : [];
+    const total = safeRecords.length;
+    const proposed = safeRecords.filter((r) => r.status === 'PROPOSED').length;
+    const approved = safeRecords.filter((r) => r.status === 'APPROVED').length;
+    const completed = safeRecords.filter((r) => r.status === 'COMPLETED').length;
+    const totalQty = safeRecords.reduce((sum, r) => sum + (r.quantity || 0), 0);
     return { total, proposed, approved, completed, totalQty };
   }, [records]);
 
@@ -102,7 +103,9 @@ export const DisposalManagementView: React.FC = () => {
 
       const res = await apiClient.get('/disposal', { params });
       if (res.data?.success) {
-        setRecords(res.data.data);
+        const raw = res.data.data;
+        const list = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
+        setRecords(list);
       } else {
         setError(res.data?.message || 'Không thể tải danh sách thanh lý');
       }
