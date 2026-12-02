@@ -226,10 +226,14 @@ async function hasSystemEvidenceRegistry(): Promise<boolean> {
   if (cachedHasEvidenceRegistry !== null) return cachedHasEvidenceRegistry;
   if (typeof (prisma as any).$queryRaw !== 'function') return false;
   try {
-    const rows = await (prisma as any).$queryRaw<Array<{ reg: string | null }>>`
-      SELECT to_regclass('public.system_evidence_registry')::text AS reg
+    const rows = await (prisma as any).$queryRaw<Array<{ cnt: number }>>`
+      SELECT COUNT(*)::int AS cnt
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'system_evidence_registry'
+        AND column_name IN ('normalized_ref', 'original_ref', 'source_type', 'source_id')
     `;
-    cachedHasEvidenceRegistry = Boolean(Array.isArray(rows) && rows[0]?.reg);
+    cachedHasEvidenceRegistry = Boolean(Array.isArray(rows) && Number(rows[0]?.cnt) === 4);
     return cachedHasEvidenceRegistry;
   } catch {
     return false;
@@ -1032,17 +1036,16 @@ export class BorrowService {
         },
       });
 
-      // Đăng ký đồng bộ vào system_evidence_registry (P1.5) - chỉ thực thi nếu bảng tồn tại để tránh abort transaction PostgreSQL (25P02)
+      // Đăng ký đồng bộ vào system_evidence_registry (P1.5) - chỉ thực thi nếu bảng & đủ 4 cột tồn tại để tránh abort transaction PostgreSQL
       if (await hasSystemEvidenceRegistry()) {
         await (tx as any).$executeRaw`
           INSERT INTO "system_evidence_registry" (
-            "normalized_ref", "original_ref", "source_type", "source_id", "created_at"
+            "normalized_ref", "original_ref", "source_type", "source_id"
           ) VALUES (
             LOWER(${returnNumber}),
             ${returnNumber},
             'RC5_RETURN',
-            ${returnTx.id}::uuid,
-            NOW()
+            ${returnTx.id}::uuid
           )
         `;
       }

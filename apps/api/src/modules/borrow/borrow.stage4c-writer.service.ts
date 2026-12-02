@@ -318,14 +318,18 @@ export class Stage4CReturnWriterService {
         );
       }
 
-      // 7d. Kiểm tra trong system_evidence_registry nếu bảng tồn tại (kiểm tra ngoài tx để tránh abort 25P02)
+      // 7d. Kiểm tra trong system_evidence_registry nếu bảng & đủ 4 cột tồn tại (kiểm tra ngoài tx để tránh abort 25P02)
       const hasEvidenceReg = await (async () => {
         if (typeof (this.prisma as any).$queryRaw !== 'function') return false;
         try {
-          const r = await (this.prisma as any).$queryRaw<Array<{ reg: string | null }>>`
-            SELECT to_regclass('public.system_evidence_registry')::text AS reg
+          const r = await (this.prisma as any).$queryRaw<Array<{ cnt: number }>>`
+            SELECT COUNT(*)::int AS cnt
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'system_evidence_registry'
+              AND column_name IN ('normalized_ref', 'original_ref', 'source_type', 'source_id')
           `;
-          return Boolean(Array.isArray(r) && r[0]?.reg);
+          return Boolean(Array.isArray(r) && Number(r[0]?.cnt) === 4);
         } catch {
           return false;
         }
@@ -398,13 +402,12 @@ export class Stage4CReturnWriterService {
       if (hasEvidenceReg) {
         await tx.$executeRaw`
           INSERT INTO "system_evidence_registry" (
-            "normalized_ref", "original_ref", "source_type", "source_id", "created_at"
+            "normalized_ref", "original_ref", "source_type", "source_id"
           ) VALUES (
             LOWER(${input.physicalEvidenceRef}),
             ${input.physicalEvidenceRef},
             'STAGE4C_RETURN_PREPARED',
-            ${operationId}::uuid,
-            NOW()
+            ${operationId}::uuid
           )
         `;
       }
@@ -891,10 +894,14 @@ export class Stage4CReturnWriterService {
       const hasEvidenceRegCommit = await (async () => {
         if (typeof (this.prisma as any).$queryRaw !== 'function') return false;
         try {
-          const r = await (this.prisma as any).$queryRaw<Array<{ reg: string | null }>>`
-            SELECT to_regclass('public.system_evidence_registry')::text AS reg
+          const r = await (this.prisma as any).$queryRaw<Array<{ cnt: number }>>`
+            SELECT COUNT(*)::int AS cnt
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'system_evidence_registry'
+              AND column_name IN ('normalized_ref', 'original_ref', 'source_type', 'source_id')
           `;
-          return Boolean(Array.isArray(r) && r[0]?.reg);
+          return Boolean(Array.isArray(r) && Number(r[0]?.cnt) === 4);
         } catch {
           return false;
         }
@@ -902,13 +909,12 @@ export class Stage4CReturnWriterService {
       if (hasEvidenceRegCommit) {
         await tx.$executeRaw`
           INSERT INTO "system_evidence_registry" (
-            "normalized_ref", "original_ref", "source_type", "source_id", "created_at"
+            "normalized_ref", "original_ref", "source_type", "source_id"
           ) VALUES (
             LOWER(${returnNumber}),
             ${returnNumber},
             'STAGE4C_RETURN_RECEIPT',
-            ${op.id}::uuid,
-            NOW()
+            ${op.id}::uuid
           )
         `;
       }
