@@ -189,14 +189,23 @@ export const DisposalManagementView: React.FC = () => {
 
   const fetchMasterData = async () => {
     try {
-      const [itRes, locRes, balRes] = await Promise.all([
-        apiClient.get('/items'),
-        apiClient.get('/locations'),
-        apiClient.get('/inventory/balances'),
+      const [itRes, locRes, balRes] = await Promise.allSettled([
+        apiClient.get('/items', { params: { limit: 100 } }),
+        apiClient.get('/locations', { params: { limit: 100 } }),
+        apiClient.get('/inventory/balance', { params: { limit: 100 } }),
       ]);
-      if (itRes.data?.success) setItems(itRes.data.data.filter((i: any) => i.isActive));
-      if (locRes.data?.success) setLocations(locRes.data.data.filter((l: any) => l.isActive));
-      if (balRes.data?.success) setBalances(balRes.data.data);
+      if (itRes.status === 'fulfilled' && itRes.value.data?.success) {
+        const list = Array.isArray(itRes.value.data.data) ? itRes.value.data.data : [];
+        setItems(list.filter((i: any) => i.isActive !== false));
+      }
+      if (locRes.status === 'fulfilled' && locRes.value.data?.success) {
+        const list = Array.isArray(locRes.value.data.data) ? locRes.value.data.data : [];
+        setLocations(list.filter((l: any) => l.isActive !== false));
+      }
+      if (balRes.status === 'fulfilled' && balRes.value.data?.success) {
+        const list = Array.isArray(balRes.value.data.data) ? balRes.value.data.data : [];
+        setBalances(list);
+      }
     } catch (e) {
       console.error('Lỗi khi tải master data thanh lý:', e);
     }
@@ -440,7 +449,7 @@ export const DisposalManagementView: React.FC = () => {
             className="inline-flex items-center space-x-2 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-rose-700 transition cursor-pointer"
           >
             <Plus className="h-4 w-4" />
-            <span>+ Đề xuất thanh lý mới</span>
+            <span>Đề xuất thanh lý mới</span>
           </button>
         </div>
       </div>
