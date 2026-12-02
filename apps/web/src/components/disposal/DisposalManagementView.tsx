@@ -18,7 +18,8 @@ import {
   X,
   Sliders,
   Check,
-  Sparkles,
+  ChevronDown,
+  MapPin,
   Database,
   TrendingDown,
 } from 'lucide-react';
@@ -32,84 +33,6 @@ import {
   LocationResponse,
   StockBalanceResponse,
 } from '@acm/shared';
-
-const DEMO_DISPOSAL_RECORDS: DisposalRecordResponse[] = [
-  {
-    id: 'demo-disp-1',
-    recordNumber: 'DSP-20261130-9A1F',
-    itemId: 'item-demo-1',
-    item: {
-      id: 'item-demo-1',
-      code: 'SW-MAIN-02',
-      name: 'Switch main 2 (Khối công tắc nguồn)',
-      unit: 'cái',
-    },
-    locationId: 'loc-demo-1',
-    location: {
-      id: 'loc-demo-1',
-      code: 'BIN-UBTECH-01',
-      name: 'Khay linh kiện UBTECH Tầng 1',
-      type: 'BIN',
-    },
-    quantity: 3,
-    condition: 'DAMAGED',
-    reason: 'Gãy lẫy công tắc cơ học sau đợt thực hành thi đấu Robocon',
-    method: 'Tiêu hủy và tháo rã linh kiện tái chế',
-    status: 'PROPOSED',
-    proposedById: 'user-admin',
-    proposedBy: {
-      id: 'user-admin',
-      fullName: 'Quản trị viên Hệ thống',
-      email: 'admin@acm.local',
-    },
-    createdAt: '2026-11-30T08:15:00.000Z',
-    updatedAt: '2026-11-30T08:15:00.000Z',
-  },
-  {
-    id: 'demo-disp-2',
-    recordNumber: 'DSP-20261128-B4C2',
-    itemId: 'item-demo-2',
-    item: {
-      id: 'item-demo-2',
-      code: 'SRV-09G-UBT',
-      name: 'Servo Motor 9g UBTECH',
-      unit: 'con',
-    },
-    locationId: 'loc-demo-2',
-    location: {
-      id: 'loc-demo-2',
-      code: 'BIN-UBTECH-02',
-      name: 'Khay động cơ Servo & Khớp nối',
-      type: 'BIN',
-    },
-    quantity: 2,
-    condition: 'UNSERVICEABLE',
-    reason: 'Cháy cuộn cảm động cơ do chập điện áp 12V tại phòng thực hành',
-    method: 'Xuất hủy an toàn theo biên bản kiểm toán lab',
-    status: 'COMPLETED',
-    proposedById: 'user-tech',
-    proposedBy: {
-      id: 'user-tech',
-      fullName: 'Kỹ thuật viên phòng Lab',
-      email: 'tech@acm.local',
-    },
-    approvedById: 'user-mgr',
-    approvedBy: {
-      id: 'user-mgr',
-      fullName: 'Quản lý kho Lab (Lab Manager)',
-      email: 'manager@acm.local',
-    },
-    executedById: 'user-admin',
-    executedBy: {
-      id: 'user-admin',
-      fullName: 'Quản trị viên Hệ thống',
-      email: 'admin@acm.local',
-    },
-    executedAt: '2026-11-29T14:30:00.000Z',
-    createdAt: '2026-11-28T09:20:00.000Z',
-    updatedAt: '2026-11-29T14:30:00.000Z',
-  },
-];
 
 export const DisposalManagementView: React.FC = () => {
   const { user } = useAuth();
@@ -145,6 +68,9 @@ export const DisposalManagementView: React.FC = () => {
   const [proposeMethod, setProposeMethod] = useState<string>('');
   const [proposeEvidenceUrl, setProposeEvidenceUrl] = useState<string>('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [itemDropdownOpen, setItemDropdownOpen] = useState<boolean>(false);
+  const [locationDropdownOpen, setLocationDropdownOpen] = useState<boolean>(false);
+  const [itemSearch, setItemSearch] = useState<string>('');
 
   // Form State: Review (Step 2)
   const [reviewDecision, setReviewDecision] = useState<'APPROVE' | 'REJECT' | 'REQUEST_REINSPECTION'>('APPROVE');
@@ -222,6 +148,46 @@ export const DisposalManagementView: React.FC = () => {
     const b = balances.find((sb) => sb.itemId === proposeItemId && sb.locationId === proposeLocationId);
     return b?.onHand || 0;
   }, [proposeItemId, proposeLocationId, balances]);
+
+  const itemTotalOnHand = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const b of balances) {
+      map[b.itemId] = (map[b.itemId] || 0) + (b.onHand || 0);
+    }
+    return map;
+  }, [balances]);
+
+  const filteredProposeItems = useMemo(() => {
+    const q = itemSearch.trim().toLowerCase();
+    const list = q
+      ? items.filter(
+          (it) =>
+            it.name.toLowerCase().includes(q) ||
+            it.code.toLowerCase().includes(q)
+        )
+      : items;
+    return [...list].sort((a, b) => (itemTotalOnHand[b.id] || 0) - (itemTotalOnHand[a.id] || 0));
+  }, [items, itemSearch, itemTotalOnHand]);
+
+  const selectedItemObj = useMemo(
+    () => items.find((it) => it.id === proposeItemId) || null,
+    [items, proposeItemId]
+  );
+
+  const selectedLocationObj = useMemo(
+    () => locations.find((loc) => loc.id === proposeLocationId) || null,
+    [locations, proposeLocationId]
+  );
+
+  const handleSelectProposeItem = (itemId: string) => {
+    setProposeItemId(itemId);
+    setItemDropdownOpen(false);
+    setItemSearch('');
+    const bestBal = balances.find((b) => b.itemId === itemId && (b.onHand || 0) > 0);
+    if (bestBal) {
+      setProposeLocationId(bestBal.locationId);
+    }
+  };
 
   // Handle Step 1: Submit Proposal
   const handleProposeSubmit = async (e: React.FormEvent) => {
@@ -424,26 +390,13 @@ export const DisposalManagementView: React.FC = () => {
           </p>
         </div>
         <div className="flex items-center space-x-2">
-          {records.length === 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setRecords(DEMO_DISPOSAL_RECORDS);
-                setStatusMessage({
-                  type: 'success',
-                  text: 'Đã nạp 2 phiếu thanh lý mẫu Demo thành công! Bạn có thể xem thử giao diện và quy trình xử lý.',
-                });
-              }}
-              className="inline-flex items-center space-x-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition cursor-pointer"
-            >
-              <Sparkles className="h-4 w-4 text-amber-600" />
-              <span>Nạp mẫu Demo</span>
-            </button>
-          )}
           <button
             type="button"
             onClick={() => {
               setFormError(null);
+              setItemDropdownOpen(false);
+              setLocationDropdownOpen(false);
+              setItemSearch('');
               setIsProposeModalOpen(true);
             }}
             className="inline-flex items-center space-x-2 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-rose-700 transition cursor-pointer"
@@ -614,7 +567,7 @@ export const DisposalManagementView: React.FC = () => {
                 Chưa có phiếu thanh lý nào trong kỳ kiểm kê
               </h3>
               <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                Hệ thống đã kết nối cơ sở dữ liệu thành công. Bảng dữ liệu thanh lý hiện tại chưa phát sinh giao dịch nào. Bạn có thể bấm nút bên dưới để tạo phiếu thực tế hoặc nạp dữ liệu mẫu demo để trải nghiệm ngay.
+                Hệ thống đã kết nối cơ sở dữ liệu thành công. Bảng dữ liệu thanh lý hiện tại chưa phát sinh giao dịch nào. Bạn có thể bấm nút bên dưới để tạo phiếu đề xuất thực tế.
               </p>
             </div>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1">
@@ -622,26 +575,15 @@ export const DisposalManagementView: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setFormError(null);
+                  setItemDropdownOpen(false);
+                  setLocationDropdownOpen(false);
+                  setItemSearch('');
                   setIsProposeModalOpen(true);
                 }}
                 className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-rose-700 transition cursor-pointer"
               >
                 <Plus className="h-4 w-4" />
-                <span>+ Tạo phiếu đề xuất mới</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setRecords(DEMO_DISPOSAL_RECORDS);
-                  setStatusMessage({
-                    type: 'success',
-                    text: 'Đã nạp 2 phiếu thanh lý mẫu Demo thành công! Bạn có thể xem thử giao diện và quy trình xử lý.',
-                  });
-                }}
-                className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 px-4 py-2.5 text-xs font-semibold border border-amber-200 transition cursor-pointer"
-              >
-                <Sparkles className="h-4 w-4 text-amber-600" />
-                <span>Nạp 2 phiếu mẫu Demo</span>
+                <span>Tạo phiếu đề xuất mới</span>
               </button>
             </div>
           </div>
@@ -768,48 +710,217 @@ export const DisposalManagementView: React.FC = () => {
                 </div>
               )}
 
-              {/* Chọn linh kiện */}
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+              {/* Chọn linh kiện - Custom searchable dropdown */}
+              <div className="relative">
+                <label className="block font-semibold text-slate-700 mb-1.5">
                   Linh kiện cần xử lý <span className="text-red-500">*</span>
                 </label>
-                <select
-                  value={proposeItemId}
-                  onChange={(e) => setProposeItemId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-rose-500 focus:outline-none"
-                  required
+                <button
+                  type="button"
+                  onClick={() => {
+                    setItemDropdownOpen((v) => !v);
+                    setLocationDropdownOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-xs transition cursor-pointer ${
+                    itemDropdownOpen
+                      ? 'border-rose-500 ring-2 ring-rose-100 bg-white'
+                      : 'border-slate-200 bg-slate-50/50 hover:bg-white hover:border-slate-300'
+                  }`}
                 >
-                  <option value="">-- Chọn linh kiện --</option>
-                  {items.map((it) => (
-                    <option key={it.id} value={it.id}>
-                      [{it.code}] {it.name} ({it.unit})
-                    </option>
-                  ))}
-                </select>
+                  {selectedItemObj ? (
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="shrink-0 rounded-md bg-rose-50 border border-rose-200/70 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-700">
+                        {selectedItemObj.code}
+                      </span>
+                      <span className="truncate font-semibold text-slate-800">
+                        {selectedItemObj.name}
+                      </span>
+                      <span className="shrink-0 text-[11px] text-slate-400">
+                        ({selectedItemObj.unit})
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-slate-400">-- Chọn linh kiện cần xử lý --</span>
+                  )}
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+                      itemDropdownOpen ? 'rotate-180 text-rose-500' : ''
+                    }`}
+                  />
+                </button>
+
+                {itemDropdownOpen && (
+                  <div className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden z-30">
+                    <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/80 px-3 py-2">
+                      <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                      <input
+                        type="text"
+                        value={itemSearch}
+                        onChange={(e) => setItemSearch(e.target.value)}
+                        placeholder="Tìm theo mã SKU hoặc tên linh kiện..."
+                        className="w-full bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                        autoFocus
+                      />
+                      {itemSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setItemSearch('')}
+                          className="text-slate-400 hover:text-slate-600"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    <div className="max-h-52 overflow-y-auto divide-y divide-slate-100">
+                      {filteredProposeItems.length === 0 ? (
+                        <div className="py-6 text-center text-xs text-slate-400">
+                          Không tìm thấy linh kiện phù hợp
+                        </div>
+                      ) : (
+                        filteredProposeItems.map((it) => {
+                          const totalStock = itemTotalOnHand[it.id] || 0;
+                          const isSelected = it.id === proposeItemId;
+                          return (
+                            <button
+                              key={it.id}
+                              type="button"
+                              onClick={() => handleSelectProposeItem(it.id)}
+                              className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-left transition cursor-pointer ${
+                                isSelected
+                                  ? 'bg-rose-50/80 text-rose-900'
+                                  : 'hover:bg-slate-50 text-slate-700'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                                  {it.code}
+                                </span>
+                                <span className="truncate font-medium">{it.name}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                    totalStock > 0
+                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                                      : 'bg-slate-100 text-slate-400'
+                                  }`}
+                                >
+                                  Tồn: {totalStock}
+                                </span>
+                                {isSelected && <Check className="h-3.5 w-3.5 text-rose-600" />}
+                              </div>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* Chọn vị trí lưu kho */}
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+              {/* Chọn vị trí lưu kho - Custom dropdown */}
+              <div className="relative">
+                <label className="block font-semibold text-slate-700 mb-1.5">
                   Vị trí lưu kho <span className="text-red-500">*</span>
                 </label>
-                <select
-                  value={proposeLocationId}
-                  onChange={(e) => setProposeLocationId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-rose-500 focus:outline-none"
-                  required
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLocationDropdownOpen((v) => !v);
+                    setItemDropdownOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-xs transition cursor-pointer ${
+                    locationDropdownOpen
+                      ? 'border-rose-500 ring-2 ring-rose-100 bg-white'
+                      : 'border-slate-200 bg-slate-50/50 hover:bg-white hover:border-slate-300'
+                  }`}
                 >
-                  <option value="">-- Chọn vị trí kho --</option>
-                  {locations.map((loc) => (
-                    <option key={loc.id} value={loc.id}>
-                      [{loc.type}] {loc.code} - {loc.name}
-                    </option>
-                  ))}
-                </select>
+                  {selectedLocationObj ? (
+                    <div className="flex items-center gap-2 min-w-0">
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-rose-500" />
+                      <span className="shrink-0 rounded-md bg-blue-50 border border-blue-200/70 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-700">
+                        {selectedLocationObj.type}
+                      </span>
+                      <span className="truncate font-semibold text-slate-800">
+                        {selectedLocationObj.code} – {selectedLocationObj.name}
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-slate-400">-- Chọn vị trí lưu kho --</span>
+                  )}
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+                      locationDropdownOpen ? 'rotate-180 text-rose-500' : ''
+                    }`}
+                  />
+                </button>
+
+                {locationDropdownOpen && (
+                  <div className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden z-30">
+                    <div className="max-h-44 overflow-y-auto divide-y divide-slate-100">
+                      {locations.length === 0 ? (
+                        <div className="py-5 text-center text-xs text-slate-400">
+                          Chưa có vị trí kho nào
+                        </div>
+                      ) : (
+                        locations.map((loc) => {
+                          const locBal = proposeItemId
+                            ? balances.find(
+                                (b) => b.itemId === proposeItemId && b.locationId === loc.id
+                              )?.onHand || 0
+                            : null;
+                          const isSelected = loc.id === proposeLocationId;
+                          return (
+                            <button
+                              key={loc.id}
+                              type="button"
+                              onClick={() => {
+                                setProposeLocationId(loc.id);
+                                setLocationDropdownOpen(false);
+                              }}
+                              className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-left transition cursor-pointer ${
+                                isSelected
+                                  ? 'bg-rose-50/80 text-rose-900'
+                                  : 'hover:bg-slate-50 text-slate-700'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-blue-700">
+                                  {loc.type}
+                                </span>
+                                <span className="truncate font-medium">
+                                  {loc.code} – {loc.name}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {locBal !== null && (
+                                  <span
+                                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                      locBal > 0
+                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                                        : 'bg-slate-100 text-slate-400'
+                                    }`}
+                                  >
+                                    Tồn: {locBal}
+                                  </span>
+                                )}
+                                {isSelected && <Check className="h-3.5 w-3.5 text-rose-600" />}
+                              </div>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {proposeItemId && proposeLocationId && (
-                  <p className="mt-1 text-[11px] text-slate-500 font-medium">
-                    Tồn thực tế hiện có tại vị trí:{' '}
-                    <b className="text-slate-900 font-mono">{selectedBalance}</b> sản phẩm
+                  <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-slate-50 border border-slate-200/80 px-2.5 py-1 text-[11px] text-slate-600 font-medium">
+                    <span>Tồn thực tế tại vị trí này:</span>
+                    <b className={`font-mono ${selectedBalance > 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                      {selectedBalance}
+                    </b>
+                    <span>{selectedItemObj?.unit || 'sản phẩm'}</span>
                   </p>
                 )}
               </div>
