@@ -1339,6 +1339,8 @@ export const BorrowReturnPage: React.FC = () => {
           autoPopulateBorrowItems={true}
           initialItems={returnRows}
           actionLoading={actionLoading === returningBorrow.id}
+          submitError={statusMessage?.type === 'error' ? statusMessage.text : null}
+          onClearSubmitError={() => setStatusMessage(null)}
           rejectedReturn={
             rejectedReturn && rejectedReturn.borrowId === returningBorrow.id
               ? rejectedReturn
