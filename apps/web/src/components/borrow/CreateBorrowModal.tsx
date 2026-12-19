@@ -15,6 +15,9 @@ import {
   Zap,
   Camera,
   ShieldCheck,
+  Search,
+  ChevronDown,
+  Check,
 } from 'lucide-react';
 import { apiClient } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
@@ -63,6 +66,236 @@ function addDaysToIso(baseIso: string, days: number): string {
   const dateObj = new Date(y, m - 1, d + days);
   return getLocalDateString(dateObj);
 }
+
+function normalizeSearchText(str: string): string {
+  return str
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
+
+interface SearchableItemSelectProps {
+  items: ItemOption[];
+  value: string;
+  selectedOtherIds: Set<string>;
+  onChange: (itemId: string) => void;
+}
+
+const SearchableItemSelect: React.FC<SearchableItemSelectProps> = ({
+  items,
+  value,
+  selectedOtherIds,
+  onChange,
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const selectedItem = useMemo(
+    () => items.find((it) => it.id === value) || null,
+    [items, value]
+  );
+
+  const filteredItems = useMemo(() => {
+    const q = normalizeSearchText(searchQuery);
+    if (!q) return items;
+    const tokens = q.split(/\s+/).filter(Boolean);
+    return items.filter((it) => {
+      const haystack = normalizeSearchText(
+        `${it.code} ${it.name} ${it.category?.name || ''}`
+      );
+      return tokens.every((tok) => haystack.includes(tok));
+    });
+  }, [items, searchQuery]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const timer = window.setTimeout(() => {
+      inputRef.current?.focus();
+    }, 10);
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
+
+  const handleSelect = (itemId: string) => {
+    onChange(itemId);
+    setSearchQuery('');
+    setIsOpen(false);
+  };
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setIsOpen((prev) => !prev)}
+        className={`w-full flex items-center justify-between gap-2 rounded-lg border bg-white px-3 py-2 text-left text-sm shadow-sm transition-colors cursor-pointer ${
+          isOpen
+            ? 'border-blue-500 ring-2 ring-blue-500/20'
+            : 'border-slate-300 hover:border-slate-400'
+        }`}
+      >
+        {selectedItem ? (
+          <span className="flex items-center gap-2 min-w-0 flex-1">
+            <span className="font-mono text-xs font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 shrink-0">
+              {selectedItem.code}
+            </span>
+            <span className="text-slate-800 font-medium truncate">
+              {selectedItem.name}
+            </span>
+            <span className="text-xs text-emerald-600 font-semibold shrink-0 hidden sm:inline">
+              (Khả dụng: {selectedItem.totalAvailable} {selectedItem.unit})
+            </span>
+          </span>
+        ) : (
+          <span className="text-slate-400 flex items-center gap-2">
+            <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+            <span>Tìm hoặc chọn linh kiện từ danh mục...</span>
+          </span>
+        )}
+        <ChevronDown
+          className={`h-4 w-4 text-slate-400 shrink-0 transition-transform ${
+            isOpen ? 'rotate-180 text-blue-500' : ''
+          }`}
+        />
+      </button>
+
+      {isOpen && (
+        <div className="absolute left-0 right-0 mt-1.5 z-40 rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden">
+          {/* Search input */}
+          <div className="p-2 border-b border-slate-100 bg-slate-50/80">
+            <div className="relative flex items-center">
+              <Search className="h-4 w-4 text-slate-400 absolute left-2.5 pointer-events-none" />
+              <input
+                ref={inputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const firstAvailable = filteredItems.find((it) => it.totalAvailable > 0);
+                    if (firstAvailable) {
+                      handleSelect(firstAvailable.id);
+                    }
+                  }
+                }}
+                placeholder="Gõ tên linh kiện, mã SKU (VD: LED, SEN-US, Servo)..."
+                className="w-full rounded-lg border border-slate-300 bg-white pl-8 pr-8 py-1.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    inputRef.current?.focus();
+                  }}
+                  className="absolute right-2 p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  title="Xóa từ khóa"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            <div className="mt-1 px-0.5 flex items-center justify-between text-[11px] text-slate-500">
+              <span>
+                Hiển thị <strong className="text-slate-700">{filteredItems.length}</strong> / {items.length} linh kiện
+              </span>
+              {searchQuery && filteredItems.some((it) => it.totalAvailable > 0) && (
+                <span className="text-blue-600 hidden sm:inline">Nhấn Enter để chọn nhanh</span>
+              )}
+            </div>
+          </div>
+
+          {/* Filtered items list */}
+          <div className="max-h-60 overflow-y-auto divide-y divide-slate-100">
+            {filteredItems.length === 0 ? (
+              <div className="p-5 text-center text-xs text-slate-500">
+                Không tìm thấy linh kiện phù hợp với &ldquo;<strong className="text-slate-700">{searchQuery}</strong>&rdquo;
+              </div>
+            ) : (
+              filteredItems.map((it) => {
+                const outOfStock = it.totalAvailable <= 0;
+                const isSelected = it.id === value;
+                const isPickedElsewhere = !isSelected && selectedOtherIds.has(it.id);
+
+                return (
+                  <button
+                    key={it.id}
+                    type="button"
+                    disabled={outOfStock}
+                    onClick={() => handleSelect(it.id)}
+                    className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors ${
+                      outOfStock
+                        ? 'opacity-50 bg-slate-50 cursor-not-allowed'
+                        : isSelected
+                        ? 'bg-blue-50 text-blue-900 cursor-pointer'
+                        : 'hover:bg-blue-50/60 cursor-pointer'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-mono text-[11px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 shrink-0">
+                          {it.code}
+                        </span>
+                        <span className="text-sm font-medium text-slate-800 truncate">
+                          {it.name}
+                        </span>
+                        {isPickedElsewhere && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+                            Đã có trong phiếu
+                          </span>
+                        )}
+                      </div>
+                      {it.category?.name && (
+                        <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                          {it.category.name}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {outOfStock ? (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
+                          HẾT HÀNG
+                        </span>
+                      ) : (
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          Khả dụng: {it.totalAvailable} {it.unit}
+                        </span>
+                      )}
+                      {isSelected && <Check className="h-4 w-4 text-blue-600 shrink-0" />}
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 export const CreateBorrowModal: React.FC<CreateBorrowModalProps> = ({
   isOpen,
@@ -746,24 +979,18 @@ export const CreateBorrowModal: React.FC<CreateBorrowModalProps> = ({
                             </button>
                           )}
                         </div>
-                        <select
+                        <SearchableItemSelect
+                          items={catalogItems}
                           value={row.itemId}
-                          onChange={(e) => handleItemChange(index, e.target.value)}
-                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-blue-500 focus:outline-none"
-                          required
-                        >
-                          <option value="">-- Chọn linh kiện từ danh mục --</option>
-                          {catalogItems.map((it) => (
-                            <option
-                              key={it.id}
-                              value={it.id}
-                              disabled={it.totalAvailable <= 0}
-                            >
-                              [{it.code}] {it.name} (Khả dụng: {it.totalAvailable} {it.unit})
-                              {it.totalAvailable <= 0 ? ' - HẾT HÀNG' : ''}
-                            </option>
-                          ))}
-                        </select>
+                          selectedOtherIds={
+                            new Set(
+                              itemsList
+                                .filter((r, i) => i !== index && r.itemId)
+                                .map((r) => r.itemId)
+                            )
+                          }
+                          onChange={(itemId) => handleItemChange(index, itemId)}
+                        />
                       </div>
 
                       <div className="flex items-center justify-between md:justify-end gap-3">
