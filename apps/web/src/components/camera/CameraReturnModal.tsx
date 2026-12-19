@@ -153,6 +153,7 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const isInFlightRef = useRef<boolean>(false);
   const intervalRef = useRef<number | null>(null);
@@ -1076,25 +1077,18 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
       });
   }, [borrowRecord.requestNumber, processDetections]);
 
-  // Handle Manual File Upload fallback (strictly enforces fresh photos, rejecting yesterday's photos)
+  // Handle Manual File Upload for AI component recognition
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Reset input value so uploading the same file again still triggers onChange
+    e.target.value = '';
     if (!file) return;
 
-    // Check if file is older than today (from yesterday or earlier)
-    const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const fileTime = file.lastModified || 0;
-
-    if (fileTime > 0 && fileTime < todayStart) {
-      setStatusNotice({
-        type: 'error',
-        text: '❌ TỪ CHỐI ẢNH CŨ: Hệ thống không chấp nhận ảnh cũ của ngày hôm qua hoặc lưu sẵn từ trước. Vui lòng bật camera và chụp ảnh trực tiếp tại thời điểm hiện tại!',
-      });
-      return;
-    }
-
     stopCameraStream();
+    setCapturedLivePhoto(null);
+    setRawDetections([]);
+    setAnalyzedDetections([]);
+    setStagedItems(getInitialStagedItems());
 
     const reader = new FileReader();
     reader.onload = async (ev) => {
@@ -1724,23 +1718,31 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
                       <span>Đổi Camera</span>
                     </button>
                   )}
+
+                  {/* Upload Photo Button */}
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex-1 sm:flex-initial inline-flex items-center justify-center space-x-1.5 rounded-xl bg-indigo-600 px-3.5 py-2.5 text-xs sm:text-sm font-bold text-white shadow-md shadow-indigo-900/40 hover:bg-indigo-500 active:scale-95 transition cursor-pointer"
+                  >
+                    <Upload className="h-4 w-4 shrink-0" />
+                    <span>{uploadedPreview && !capturedLivePhoto ? 'Tải ảnh khác' : 'Tải ảnh lên'}</span>
+                  </button>
                 </div>
 
-                {/* Hidden input for test fixtures / automated mocks only (No upload UI visible to user) */}
+                {/* File input for uploading tray image */}
                 <input
+                  ref={fileInputRef}
                   type="file"
                   accept="image/*"
                   onChange={handleFileUpload}
                   className="hidden"
-                  style={{ display: 'none' }}
-                  tabIndex={-1}
-                  aria-hidden="true"
                 />
               </div>
 
               <div className="flex items-center space-x-1.5 text-[11px] text-slate-400 pt-1.5 border-t border-slate-700/60">
-                <AlertCircle className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-                <span>Chỉ chấp nhận ảnh chụp thời gian thực tại chỗ. Ảnh cũ từ ngày hôm qua sẽ bị từ chối.</span>
+                <AlertCircle className="h-3.5 w-3.5 text-blue-400 shrink-0" />
+                <span>Chụp ảnh trực tiếp bằng Camera hoặc tải ảnh khay linh kiện từ thiết bị lên để AI nhận diện.</span>
               </div>
             </div>
 
