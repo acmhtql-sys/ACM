@@ -1844,8 +1844,72 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
             </div>
 
             {/* Tab 1: Staged Items */}
-            {activeTab === 'staged' && (
-              <div className="flex flex-1 flex-col overflow-hidden pt-2.5">
+            {activeTab === 'staged' && (() => {
+              const stagedValues = Object.values(stagedItems);
+              const borrowRemainingList = (borrowRecord.details || [])
+                .map((d) => ({
+                  detail: d,
+                  remaining: Math.max(0, d.quantity - (d.returnedQuantity || 0)),
+                }))
+                .filter((x) => x.remaining > 0);
+
+              const totalTypesRequired = borrowRemainingList.length;
+              const totalUnitsRequired = borrowRemainingList.reduce(
+                (sum, x) => sum + x.remaining,
+                0
+              );
+              const aiDetectedTypes = stagedValues.filter(
+                (it) => (it.detectedCount || 0) > 0
+              ).length;
+              const aiMatchedUnits = stagedValues.reduce(
+                (sum, it) => sum + Math.min(it.detectedCount || 0, it.remaining),
+                0
+              );
+              const plannedReturnUnits = stagedValues.reduce(
+                (sum, it) => sum + (it.quantity || 0),
+                0
+              );
+              const missingUnits = Math.max(0, totalUnitsRequired - plannedReturnUnits);
+
+              return (
+              <div className="flex-1 min-h-0 overflow-y-auto pt-2.5 pr-1 space-y-2.5">
+                {/* Borrow vs AI Comparison Summary Bar */}
+                {totalUnitsRequired > 0 && (
+                  <div className="rounded-xl border border-slate-200 bg-gradient-to-r from-slate-50 to-blue-50/50 p-2.5 text-xs space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-800">
+                        Đối soát so với phiếu mượn
+                      </span>
+                      {missingUnits === 0 ? (
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 border border-emerald-200">
+                          ✓ Đủ phiếu ({plannedReturnUnits}/{totalUnitsRequired} món)
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 border border-amber-200">
+                          Thiếu {missingUnits} món ({plannedReturnUnits}/{totalUnitsRequired})
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                      <div className="rounded-lg bg-white border border-slate-200/80 px-2.5 py-1.5">
+                        <div className="text-slate-500">AI nhận diện khớp phiếu</div>
+                        <div className="font-bold text-blue-700 mt-0.5">
+                          {aiMatchedUnits} / {totalUnitsRequired} món{' '}
+                          <span className="font-normal text-slate-500">
+                            ({aiDetectedTypes}/{totalTypesRequired} loại)
+                          </span>
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-white border border-slate-200/80 px-2.5 py-1.5">
+                        <div className="text-slate-500">Đang chọn hoàn trả</div>
+                        <div className="font-bold text-emerald-700 mt-0.5">
+                          {plannedReturnUnits} / {totalUnitsRequired} món
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 <div className="rounded-lg bg-blue-50/80 p-2 text-[11px] text-blue-800 border border-blue-100">
                   <p>
                     <strong>Quy tắc an toàn:</strong> AI chỉ đóng vai trò gợi ý. Bạn phải kiểm tra
@@ -1853,8 +1917,8 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
                   </p>
                 </div>
 
-                <div className="mt-2.5 flex-1 space-y-2.5 overflow-y-auto pr-1">
-                  {Object.keys(stagedItems).length === 0 ? (
+                <div className="space-y-2.5">
+                  {stagedValues.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-8 text-center text-slate-400">
                       <Sparkles className="mb-2 h-8 w-8 text-slate-300" />
                       <p className="text-xs font-semibold text-slate-600">
@@ -1866,19 +1930,24 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
                       </p>
                     </div>
                   ) : (
-                    Object.values(stagedItems).map((item) => (
+                    stagedValues.map((item) => {
+                      const aiCount = item.detectedCount || 0;
+                      const aiMatchedEnough = aiCount >= item.remaining;
+                      const aiMatchedPartial = aiCount > 0 && aiCount < item.remaining;
+
+                      return (
                       <div
                         key={item.detailId}
                         className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs space-y-2 shadow-sm"
                       >
-                        <div className="flex items-start justify-between">
-                          <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
                             <div className="font-semibold text-slate-900">{item.itemName}</div>
                             <div className="text-[11px] text-slate-500">Mã: {item.itemCode}</div>
                           </div>
-                          <div className="flex items-center space-x-2">
+                          <div className="flex items-center space-x-2 shrink-0">
                             <span className="text-[11px] text-slate-500">
-                              Còn lại: <strong>{item.remaining}</strong> {item.unit}
+                              Cần trả: <strong className="text-slate-800">{item.remaining}</strong> {item.unit}
                             </span>
                             {!autoPopulateBorrowItems && (
                               <button
@@ -1893,22 +1962,39 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
                           </div>
                         </div>
 
-                        {item.matchedFromAi && (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="inline-flex items-center space-x-1 rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
-                              <Sparkles className="h-3 w-3" />
-                              <span>
-                                AI: {item.matchedFromAi} (
-                                {Math.round((item.confidence || 0) * 100)}%)
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {item.matchedFromAi ? (
+                            <>
+                              <span
+                                className={`inline-flex items-center space-x-1 rounded px-2 py-0.5 text-[10px] font-semibold border ${
+                                  aiMatchedEnough
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                                }`}
+                              >
+                                <Sparkles className="h-3 w-3" />
+                                <span>
+                                  AI đếm: {aiCount}/{item.remaining} {item.unit} (
+                                  {Math.round((item.confidence || 0) * 100)}%)
+                                </span>
                               </span>
+                              {aiMatchedPartial && (
+                                <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 border border-rose-200">
+                                  Thiếu {item.remaining - aiCount} {item.unit}
+                                </span>
+                              )}
+                              {aiCount > item.remaining && (
+                                <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 border border-blue-200">
+                                  Dư {aiCount - item.remaining} (Giới hạn trả {item.remaining})
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span className="inline-flex items-center rounded bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 border border-slate-200">
+                              AI chưa nhận diện (0/{item.remaining} {item.unit})
                             </span>
-                            {item.detectedCount && item.detectedCount > item.remaining && (
-                              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 border border-amber-200">
-                                Phát hiện {item.detectedCount} cái (Giới hạn trả {item.remaining})
-                              </span>
-                            )}
-                          </div>
-                        )}
+                          )}
+                        </div>
 
                         <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200/60">
                           <div>
@@ -1990,12 +2076,13 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
                           </div>
                         </div>
                       </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
 
                 {/* Notes Input */}
-                <div className="mt-2.5">
+                <div className="pt-1">
                   <label
                     htmlFor="return-custom-notes"
                     className="block text-[11px] font-semibold text-slate-700 mb-1"
@@ -2014,7 +2101,7 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
 
                 {/* Live Captured Photo Evidence */}
                 {capturedLivePhoto && (
-                  <div className="mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-2.5 space-y-1.5">
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-2.5 space-y-1.5">
                     <div className="flex items-center justify-between text-xs font-semibold text-emerald-800">
                       <span className="flex items-center space-x-1.5">
                         <CheckCircle className="h-3.5 w-3.5 text-emerald-600" />
@@ -2034,7 +2121,8 @@ export const CameraReturnModal: React.FC<CameraReturnModalProps> = ({
                   </div>
                 )}
               </div>
-            )}
+              );
+            })()}
 
             {/* Tab 2: Raw AI Detections Breakdown */}
             {activeTab === 'detections' && (
