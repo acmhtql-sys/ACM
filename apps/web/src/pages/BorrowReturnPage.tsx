@@ -869,6 +869,10 @@ export const BorrowReturnPage: React.FC = () => {
                   const pendingForThis = pendingReturns.find((p) => p.borrowId === b.id);
                   const guardForThis = lostReturnGuards.find((g) => g.borrowId === b.id);
                   const activeKey = pendingForThis?.key || guardForThis?.key;
+                  const totalRequestedQty = (b.details || []).reduce(
+                    (sum, d) => sum + (Number(d.quantity) || 0),
+                    0
+                  );
 
                   return (
                     <React.Fragment key={b.id}>
@@ -921,8 +925,13 @@ export const BorrowReturnPage: React.FC = () => {
                           {b.expectedReturnDate}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-center font-mono font-medium">
-                        {b.itemCount}
+                      <td className="py-3 px-4 text-center font-mono">
+                        <div className="font-semibold text-slate-800">{b.itemCount} loại</div>
+                        {totalRequestedQty > 0 && (
+                          <div className="text-[11px] font-medium text-blue-600">
+                            {totalRequestedQty} món
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-center whitespace-nowrap">
                         {/* If this borrow has an unresolved return guard, surface reconcile button */}
@@ -1035,10 +1044,15 @@ export const BorrowReturnPage: React.FC = () => {
                       <tr className="bg-blue-50/40 border-b border-slate-200">
                         <td colSpan={7} className="p-3.5">
                           <div className="rounded-xl border border-blue-200 bg-white p-3.5 shadow-2xs space-y-2.5">
-                            <div className="text-xs font-bold text-slate-800 flex items-center justify-between border-b border-slate-100 pb-2">
-                              <span className="flex items-center space-x-1.5 text-blue-700">
-                                <Package className="h-4 w-4" />
+                            <div className="text-xs font-bold text-slate-800 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                              <span className="flex flex-wrap items-center gap-2 text-blue-700">
+                                <Package className="h-4 w-4 shrink-0" />
                                 <span>Chi tiết các linh kiện yêu cầu trong phiếu {b.requestNumber}</span>
+                                {b.details && b.details.length > 0 && (
+                                  <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-700 border border-blue-200">
+                                    {b.details.length} loại · Tổng {totalRequestedQty} món
+                                  </span>
+                                )}
                               </span>
                               {b.purpose && (
                                 <span className="text-[11px] font-normal text-slate-500">
@@ -1075,6 +1089,19 @@ export const BorrowReturnPage: React.FC = () => {
                                       </tr>
                                     ))}
                                   </tbody>
+                                  <tfoot className="bg-blue-50/70 border-t-2 border-blue-200 text-xs">
+                                    <tr>
+                                      <td colSpan={2} className="py-2.5 px-3 font-bold text-slate-800">
+                                        Tổng cộng ({b.details.length} loại linh kiện)
+                                      </td>
+                                      <td className="py-2.5 px-3 text-center font-mono text-sm font-extrabold text-blue-700">
+                                        {totalRequestedQty}
+                                      </td>
+                                      <td className="py-2.5 px-3 text-center font-semibold text-blue-700">
+                                        món
+                                      </td>
+                                    </tr>
+                                  </tfoot>
                                 </table>
                               </div>
                             ) : (
@@ -1103,6 +1130,10 @@ export const BorrowReturnPage: React.FC = () => {
               const pendingForThis = pendingReturns.find((p) => p.borrowId === b.id);
               const guardForThis = lostReturnGuards.find((g) => g.borrowId === b.id);
               const activeKey = pendingForThis?.key || guardForThis?.key;
+              const totalRequestedQty = (b.details || []).reduce(
+                (sum, d) => sum + (Number(d.quantity) || 0),
+                0
+              );
 
               return (
                 <div
@@ -1160,7 +1191,8 @@ export const BorrowReturnPage: React.FC = () => {
                     <div>
                       <span className="block text-[10px] text-slate-400 font-medium uppercase">Linh kiện</span>
                       <span className="font-semibold text-slate-800 text-xs">
-                        {b.itemCount} loại linh kiện
+                        {b.itemCount} loại
+                        {totalRequestedQty > 0 ? ` (${totalRequestedQty} món)` : ' linh kiện'}
                       </span>
                     </div>
                   </div>
@@ -1179,18 +1211,24 @@ export const BorrowReturnPage: React.FC = () => {
                     {expandedBorrowId === b.id && (
                       <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2 space-y-1.5">
                         {b.details && b.details.length > 0 ? (
-                          b.details.map((d) => (
-                            <div key={d.id} className="flex items-center justify-between text-xs bg-white p-2 rounded border border-slate-100">
-                              <div>
-                                <span className="font-semibold text-slate-800">{d.item?.name || 'Linh kiện'}</span>
-                                <span className="block font-mono text-[10px] text-blue-600">{d.item?.code || d.itemId}</span>
+                          <>
+                            {b.details.map((d) => (
+                              <div key={d.id} className="flex items-center justify-between text-xs bg-white p-2 rounded border border-slate-100">
+                                <div>
+                                  <span className="font-semibold text-slate-800">{d.item?.name || 'Linh kiện'}</span>
+                                  <span className="block font-mono text-[10px] text-blue-600">{d.item?.code || d.itemId}</span>
+                                </div>
+                                <div className="text-right">
+                                  <span className="font-bold text-slate-900">{d.quantity}</span>
+                                  <span className="text-[11px] text-slate-400 ml-1">{d.item?.unit || 'món'}</span>
+                                </div>
                               </div>
-                              <div className="text-right">
-                                <span className="font-bold text-slate-900">{d.quantity}</span>
-                                <span className="text-[11px] text-slate-400 ml-1">{d.item?.unit || 'món'}</span>
-                              </div>
+                            ))}
+                            <div className="flex items-center justify-between text-xs bg-blue-50 p-2 rounded border border-blue-200 font-bold text-blue-800">
+                              <span>Tổng cộng ({b.details.length} loại)</span>
+                              <span className="font-mono">{totalRequestedQty} món</span>
                             </div>
-                          ))
+                          </>
                         ) : (
                           <p className="text-[11px] text-slate-400 italic">Không có chi tiết linh kiện.</p>
                         )}
